@@ -23,19 +23,19 @@ interface TabInfo {
 
 const TABS: TabInfo[] = [
   {
-    key: 'sheet-bug',
-    label: 'vtable-sheet Bug 调试',
-    desc: '删除行后公式引用未正确更新'
-  },
-  {
     key: 'list-table',
     label: '基础 ListTable 示例',
     desc: '常规列表表格的最小使用方式'
+  },
+  {
+    key: 'sheet-bug',
+    label: 'vtable-sheet Bug 调试',
+    desc: '删除行后公式引用未正确更新'
   }
 ];
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabKey>('sheet-bug');
+  const [activeTab, setActiveTab] = useState<TabKey>('list-table');
   const activeTabInfo = TABS.find(t => t.key === activeTab)!;
 
   return (

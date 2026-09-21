@@ -1,0 +1,50 @@
+@w: 100%;
+@h: 100%;
+
+[custom-editor].editor {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: transparent;
+  > div {
+    border-width: 1px !important;
+  }
+  input {
+    height: @h;
+  }
+  :global {
+    div.frontend {
+      &-input {
+        &-number {
+          width: @w;
+          height: @h;
+          &-input-wrap {
+            height: @h;
+          }
+        }
+      }
+    }
+  }
+}
+
+.implicit-verify-tip {
+  background-color: transparent;
+  box-sizing: content-box;
+  position: absolute;
+  pointer-events: none;
+  outline: 2px transparent solid;
+  &.tip-show {
+    animation: tip 1s ease 1 forwards;
+  }
+}
+
+@keyframes tip {
+  0% {
+    outline-color: #ff4d4f;
+    background-color: #ff4d5033;
+  }
+  100% {
+    outline-color: transparent;
+    background-color: transparent;
+  }
+}

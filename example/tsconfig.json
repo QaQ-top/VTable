@@ -2,30 +2,65 @@
   "compilerOptions": {
     "target": "ES2020",
     "useDefineForClassFields": true,
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
-
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
+    "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
     "strict": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "allowJs": true,
-
     "paths": {
-      "@visactor/vtable-sheet": ["../packages/vtable-sheet/src/index.ts"],
-      "@visactor/vtable": ["../packages/vtable/src/index.ts"],
-      "@visactor/vtable-editors": ["../packages/vtable-editors/src/index.ts"],
-      "@visactor/vtable-plugins": ["../packages/vtable-plugins/src/index.ts"]
+      "@/*": [
+        "./src/*"
+      ],
+      "onchain-utility": [
+        "./node_modules/onchain-utility"
+      ],
+      "onchain-utility/*": [
+        "./node_modules/onchain-utility/dist/*"
+      ],
+      "@visactor/vtable-sheet": [
+        "../packages/vtable-sheet/src/index.ts"
+      ],
+      "@visactor/vtable": [
+        "../packages/vtable/src/index.ts"
+      ],
+      "@visactor/vtable/es/*": [
+        "../packages/vtable/src/*"
+      ],
+      "@visactor/vtable-editors": [
+        "../packages/vtable-editors/src/index.ts"
+      ],
+      "@visactor/vtable-editors/es/*": [
+        "../packages/vtable-editors/src/*"
+      ],
+      "@visactor/vtable-plugins": [
+        "../packages/vtable-plugins/src/index.ts"
+      ],
+      "@visactor/vtable-plugins/es/*": [
+        "../packages/vtable-plugins/src/*"
+      ]
     }
   },
-  "include": ["src"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": [
+    "./src"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ]
 }

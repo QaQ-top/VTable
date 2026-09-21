@@ -1,141 +1,468 @@
-import React, { useEffect, useRef } from 'react';
-import * as VTable from '@visactor/vtable';
+import React, { useState } from 'react';
+import OnChainVTable from './table';
+import type { ListTable } from './table/ListTable';
+import { VTableColumn } from './table/type';
+import { EditorSymbol } from '@/const';
+import { ConfigProviderProps } from 'antd';
+import Link from './component/link';
+import useStore from '@/utils/useStore';
+import useLatest from '@/utils/useLatest';
 
-/**
- * ListTableDemo.tsx
- *
- * 基础 ListTable 使用示例。演示：
- *   - records 数据
- *   - columns 定义（field / title / width / sort）
- *   - 不同 cellType（默认文本 + progressbar 进度条）
- *   - 排序功能
- *   - 控制台可访问 window.listTableInstance
- */
-
-const DEPARTMENTS = ['研发', '产品', '设计', '运营', '市场', '销售'];
-
-// 生成 20 条模拟数据
-const generateRecords = () =>
-  Array.from({ length: 20 }, (_, i) => ({
-    id: i + 1,
-    name: `用户${i + 1}`,
-    age: 20 + (i % 30),
-    email: `user${i + 1}@example.com`,
-    city: ['北京', '上海', '深圳', '杭州', '成都'][i % 5],
-    department: DEPARTMENTS[i % DEPARTMENTS.length],
-    score: Math.floor(Math.random() * 100)
-  }));
-
-const columns: VTable.ColumnsDefine = [
-  { field: 'id', title: 'ID', width: 70, sort: true },
-  { field: 'name', title: '姓名', width: 110 },
-  { field: 'age', title: '年龄', width: 90, sort: true },
-  { field: 'email', title: '邮箱', width: 220 },
-  { field: 'city', title: '城市', width: 100 },
-  { field: 'department', title: '部门', width: 110 },
+const records = [
   {
-    field: 'score',
-    title: '评分',
-    width: 200,
+    230517143221027: 'CA-2018-156720',
+    230517143221030: 'JM-15580',
+    230517143221032: '',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Fasteners',
+    230517143221037: 'West',
+    230517143221024: 'Loveland',
+    230517143221029: '2018-12-30',
+    230517143221042: '3',
+    230517143221040: '3.024',
+    230517143221041: '-0.605',
+  },
+  {
+    230517143221027: 'CA-2018-115427',
+    230517143221030: 'EB-13975',
+    230517143221032: '',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Binders',
+    230517143221037: 'West',
+    230517143221024: 'Fairfield',
+    230517143221029: '2018-12-30',
+    230517143221042: '2',
+    230517143221040: '20.72',
+    230517143221041: '6.475',
+  },
+  {
+    230517143221027: 'CA-2018-115427',
+    230517143221030: 'EB-13975',
+    230517143221032: 'Cardinal Slant-D Ring Binder, Heavy Gauge Vinyl',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Binders',
+    230517143221037: 'West',
+    230517143221024: 'Fairfield',
+    230517143221029: '2018-12-30',
+    230517143221042: '2',
+    230517143221040: '13.904',
+    230517143221041: '4.519',
+  },
+  {
+    230517143221027: 'CA-2018-143259',
+    230517143221030: 'PO-18865',
+    230517143221032: 'Wilson Jones Legal Size Ring Binders',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Binders',
+    230517143221037: 'East',
+    230517143221024: 'New York City',
+    230517143221029: '2018-12-30',
+    230517143221042: '3',
+    230517143221040: '52.776',
+    230517143221041: '19.791',
+  },
+  {
+    230517143221027: 'CA-2018-143259',
+    230517143221030: 'PO-18865',
+    230517143221032: 'Gear Head AU3700S Headset',
+    230517143221023: 'Technology',
+    230517143221034: 'Phones',
+    230517143221037: 'East',
+    230517143221024: 'New York City',
+    230517143221029: '2018-12-30',
+    230517143221042: '7',
+    230517143221040: '90.93',
+    230517143221041: '2.728',
+  },
+  {
+    230517143221027: 'CA-2018-143259',
+    230517143221030: 'PO-18865',
+    230517143221032: 'Bush Westfield Collection Bookcases, Fully Assembled',
+    230517143221023: 'Furniture',
+    230517143221034: 'Bookcases',
+    230517143221037: 'East',
+    230517143221024: 'New York City',
+    230517143221029: '2018-12-30',
+    230517143221042: '4',
+    230517143221040: '323.136',
+    230517143221041: '12.118',
+  },
+  {
+    230517143221027: 'CA-2018-126221',
+    230517143221030: 'CC-12430',
+    230517143221032: 'Eureka The Boss Plus 12-Amp Hard Box Upright Vacuum, Red',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Appliances',
+    230517143221037: 'Central',
+    230517143221024: 'Columbus',
+    230517143221029: '2018-12-30',
+    230517143221042: '2',
+    230517143221040: '209.3',
+    230517143221041: '56.511',
+  },
+  {
+    230517143221027: 'US-2018-158526',
+    230517143221030: 'KH-16360',
+    230517143221032: 'Harbour Creations Steel Folding Chair',
+    230517143221023: 'Furniture',
+    230517143221034: 'Chairs',
+    230517143221037: 'South',
+    230517143221024: 'Louisville',
+    230517143221029: '2018-12-29',
+    230517143221042: '3',
+    230517143221040: '258.75',
+    230517143221041: '77.625',
+  },
+  {
+    230517143221027: 'US-2018-158526',
+    230517143221030: 'KH-16360',
+    230517143221032: 'Global Leather and Oak Executive Chair, Black',
+    230517143221023: 'Furniture',
+    230517143221034: 'Chairs',
+    230517143221037: 'South',
+    230517143221024: 'Louisville',
+    230517143221029: '2018-12-29',
+    230517143221042: '1',
+    230517143221040: '300.98',
+    230517143221041: '87.284',
+  },
+  {
+    230517143221027: 'US-2018-158526',
+    230517143221030: 'KH-16360',
+    230517143221032: 'Panasonic KP-350BK Electric Pencil Sharpener with Auto Stop',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Art',
+    230517143221037: 'South',
+    230517143221024: 'Louisville',
+    230517143221029: '2018-12-29',
+    230517143221042: '1',
+    230517143221040: '34.58',
+    230517143221041: '10.028',
+  },
+  {
+    230517143221027: 'US-2018-158526',
+    230517143221030: 'KH-16360',
+    230517143221032: 'GBC ProClick Spines for 32-Hole Punch',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Binders',
+    230517143221037: 'South',
+    230517143221024: 'Louisville',
+    230517143221029: '2018-12-29',
+    230517143221042: '1',
+    230517143221040: '12.53',
+    230517143221041: '5.889',
+  },
+  {
+    230517143221027: 'US-2018-158526',
+    230517143221030: 'KH-16360',
+    230517143221032: 'DMI Arturo Collection Mission-style Design Wood Chair',
+    230517143221023: 'Furniture',
+    230517143221034: 'Chairs',
+    230517143221037: 'South',
+    230517143221024: 'Louisville',
+    230517143221029: '2018-12-29',
+    230517143221042: '8',
+    230517143221040: '1207.84',
+    230517143221041: '314.038',
+  },
+  {
+    230517143221027: 'CA-2018-130631',
+    230517143221030: 'BS-11755',
+    230517143221032: 'Hand-Finished Solid Wood Document Frame',
+    230517143221023: 'Furniture',
+    230517143221034: 'Furnishings',
+    230517143221037: 'West',
+    230517143221024: 'Edmonds',
+    230517143221029: '2018-12-29',
+    230517143221042: '2',
+    230517143221040: '68.46',
+    230517143221041: '20.538',
+  },
+  {
+    230517143221027: 'CA-2018-130631',
+    230517143221030: 'BS-11755',
+    230517143221032: 'Acco Glide Clips',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Fasteners',
+    230517143221037: 'West',
+    230517143221024: 'Edmonds',
+    230517143221029: '2018-12-29',
+    230517143221042: '5',
+    230517143221040: '19.6',
+    230517143221041: '9.604',
+  },
+  {
+    230517143221027: 'CA-2018-146626',
+    230517143221030: 'BP-11185',
+    230517143221032: 'Nu-Dell Executive Frame',
+    230517143221023: 'Furniture',
+    230517143221034: 'Furnishings',
+    230517143221037: 'West',
+    230517143221024: 'Anaheim',
+    230517143221029: '2018-12-29',
+    230517143221042: '8',
+    230517143221040: '101.12',
+    230517143221041: '37.414',
+  },
+  {
+    230517143221027: 'CA-2018-158673',
+    230517143221030: 'KB-16600',
+    230517143221032: 'Xerox 1915',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Paper',
+    230517143221037: 'Central',
+    230517143221024: 'Grand Rapids',
+    230517143221029: '2018-12-29',
+    230517143221042: '2',
+    230517143221040: '209.7',
+    230517143221041: '100.656',
+  },
+  {
+    230517143221027: 'US-2018-102638',
+    230517143221030: 'MC-17845',
+    230517143221032: 'Ideal Clamps',
+    230517143221023: 'Office Supplies',
+    230517143221034: 'Fasteners',
+    230517143221037: 'East',
+    230517143221024: 'New York City',
+    230517143221029: '2018-12-29',
+    230517143221042: '3',
+    230517143221040: '6.03',
+    230517143221041: '2.955',
+  },
+  {
+    230517143221027: 'CA-2018-118885',
+    230517143221030: 'JG-15160',
+    230517143221032: 'Adtran 1202752G1',
+    230517143221023: 'Technology',
+    230517143221034: 'Phones',
+    230517143221037: 'West',
+    230517143221024: 'Los Angeles',
+    230517143221029: '2018-12-29',
+    230517143221042: '3',
+    230517143221040: '302.376',
+    230517143221041: '22.678',
+  },
+  {
+    230517143221027: 'CA-2018-118885',
+    230517143221030: 'JG-15160',
+    230517143221032: 'Global High-Back Leather Tilter, Burgundy',
+    230517143221023: 'Furniture',
+    230517143221034: 'Chairs',
+    230517143221037: 'West',
+    230517143221024: 'Los Angeles',
+    230517143221029: '2018-12-29',
+    230517143221042: '4',
+    230517143221040: '393.568',
+    230517143221041: '-44.276',
+  },
+].map((i, idx) => {
+  return {
+    ...i,
+    id: String(idx),
+  };
+});
+
+type Record = (typeof records)[0];
+type Records = Record[];
+
+const columns: VTableColumn<Record>[] = [
+  {
+    field: '230517143221027',
+    title: 'Order ID',
+    width: 'auto',
+    render: (...params) => {
+      return {
+        rootContainer: Link(...params),
+      };
+    },
     sort: true,
-    cellType: 'progressbar',
-    style: {
-      barColor: '#52c41a',
-      barBgColor: '#f0f0f0',
-      barHeight: 14,
-      barBottom: 28
-    }
-  }
+    dropDownMenu: [
+      { text: 'ere', menuKey: 'aki' },
+      { text: 'FSZdz', menuKey: 'zdz' },
+    ],
+    editor: EditorSymbol.Input,
+  },
+  {
+    field: '230517143221030',
+    title: 'Customer ID',
+    width: 'auto',
+    editor: EditorSymbol.Input,
+  },
+  {
+    field: '230517143221032',
+    title: 'Product Name',
+    width: 'auto',
+    editor: EditorSymbol.Input,
+  },
+  {
+    field: '230517143221023',
+    title: 'Category',
+    width: 'auto',
+    editor: EditorSymbol.Input,
+  },
+  {
+    field: '230517143221034',
+    title: 'Sub-Category',
+    width: 'auto',
+  },
+  {
+    field: '230517143221037',
+    title: 'Region',
+    width: 'auto',
+  },
+  {
+    field: '230517143221024',
+    title: 'City',
+    width: 'auto',
+  },
+  {
+    field: '230517143221029',
+    title: 'Order Date',
+    width: 'auto',
+  },
+  {
+    field: '230517143221042',
+    title: 'Quantity',
+    width: 'auto',
+    editor: EditorSymbol.Number,
+  },
+  {
+    field: '230517143221040',
+    title: 'Sales',
+    width: 'auto',
+  },
+  {
+    field: '230517143221041',
+    title: 'Profit',
+    width: 'auto',
+  },
 ];
 
-const ListTableDemo: React.FC = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<any>(null);
+export const ListTableDemo: React.FC<{
+  configProviderProps?: ConfigProviderProps;
+}> = (props) => {
+  const [tableInstance, setTableInstance] = useState<ListTable<Record> | null>(null);
+  const latestTableInstance = useLatest(tableInstance);
 
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const records = generateRecords();
-
-    const tableInstance = new VTable.ListTable(containerRef.current, {
-      records,
-      columns,
-      defaultRowHeight: 36,
-      defaultHeaderRowHeight: 40,
-      showHeader: true,
-      autoFillWidth: true
-    });
-
-    tableRef.current = tableInstance;
-    // 暴露到 window 方便控制台调试
-    (window as any).listTableInstance = tableInstance;
-    // eslint-disable-next-line no-console
-    console.info(
-      '[Info] ListTable 已初始化，%d 条数据，%d 列。可在控制台输入 window.listTableInstance 访问。',
-      records.length,
-      columns.length
-    );
-
-    return () => {
-      try {
-        tableInstance.release?.();
-      } catch {
-        // vrender release throws on unmount; ignore.
-      }
-      tableRef.current = null;
-    };
-  }, []);
+  const { setStore, store } = useStore<{
+    columns: VTableColumn<Record>[];
+    records: Records;
+  }>(() => ({
+    columns,
+    records,
+  }));
 
   return (
-    <div className="demo-page list-table-demo">
-      <div className="demo-content">
-        <div ref={containerRef} className="table-container" />
-
-        <aside className="info-panel">
-          <h2>基础 ListTable 用法</h2>
-          <p className="info-desc">
-            本页展示 vtable 核心 <code>ListTable</code> 的最小使用方式：20 条数据、7 列，
-            包含普通文本列、排序、<code>progressbar</code> 单元格类型等基础功能。
-          </p>
-
-          <h3>核心 API</h3>
-          <pre>
-{`import * as VTable from '@visactor/vtable';
-
-new VTable.ListTable(container, {
-  records,
-  columns,
-  height: 460,
-  sort: true,
-  autoFillWidth: true
-});`}
-          </pre>
-
-          <h3>数据说明</h3>
-          <ul>
-            <li><strong>ID / 年龄 / 评分</strong>：可点击表头排序</li>
-            <li><strong>评分</strong>：使用 <code>progressbar</code> cellType</li>
-            <li><strong>邮箱</strong>：默认文本，可双击进入编辑</li>
-          </ul>
-
-          <h3>控制台调试</h3>
-          <ul>
-            <li><code>window.listTableInstance</code> - 访问表格实例</li>
-            <li><code>listTableInstance.getRecords()</code> - 获取当前数据</li>
-            <li><code>listTableInstance.selectedCell</code> - 当前选中单元格</li>
-          </ul>
-
-          <h3>关键源代码</h3>
-          <ul>
-            <li>
-              <code>packages/vtable/src/ListTable.ts</code> → ListTable 入口
-            </li>
-            <li>
-              <code>packages/vtable/examples/list/list-autoFillWidth.ts</code> → 类似最小示例
-            </li>
-          </ul>
-        </aside>
-      </div>
+    <div
+      style={{
+        border: '1px solid #000',
+        height: '500px',
+        display: 'flex',
+        position: 'relative',
+        flexDirection: 'column',
+        justifyContent: 'flex-start',
+        alignItems: 'flex-start',
+      }}
+    >
+      <OnChainVTable<Record>
+        configProviderProps={props.configProviderProps}
+        rowKey={'id'}
+        widthMode="standard"
+        columns={store.columns}
+        records={store.records}
+        style={{
+          flex: 1,
+        }}
+        defaultRowHeight={30}
+        cellStyles={{
+          padding: [0, 5, 0, 5],
+          fontSize: 12,
+        }}
+        rowSeriesNumber={{
+          cellType: 'text',
+          title: '序号',
+          width: 'auto',
+          dragOrder: true,
+          headerStyle: {
+            color: 'black',
+          },
+          disableColumnResize: true,
+        }}
+        hover={{
+          highlightMode: 'row',
+          disableHeaderHover: true,
+        }}
+        dragHeaderMode="all"
+        keyboardOptions={{
+          copySelected: true,
+          pasteValueToCell: true,
+        }}
+        select={{
+          disableHeaderSelect: true,
+        }}
+        theme={{
+          frameStyle: {
+            borderLineWidth: 0,
+          },
+          defaultStyle: {
+            borderColor: '#7ba9ce',
+          },
+          selectionStyle: {
+            cellBorderColor: '#0563b2',
+          },
+        }}
+        customMergeRender={(_, { table, data }) => {
+          const key: string = table.correctOptions.extra?.group?.dimension || '';
+          return {
+            text: (data as any)[key] || '',
+          };
+        }}
+        tooltip={{
+          format(cellInfo: any) {
+            return cellInfo.targetText || cellInfo.value;
+          },
+          template(cellInfo: any) {
+            const value = cellInfo.targetText || cellInfo.value;
+            return value ? <div>{value}</div> : null;
+          },
+          className: 'defineTooltip',
+          style: {
+            bgColor: 'black',
+            color: 'white',
+            padding: [4, 5, 6, 7],
+          },
+        }}
+        menu={{
+          dropDownMenuHighlight: [
+            {
+              field: '230517143221027',
+              menuKey: 'test',
+            },
+          ],
+        }}
+        frozenColDragHeaderMode="adjustFrozenCount"
+        excelOptions={{
+          fillHandle: true,
+        }}
+        extra={{
+          onCreated: ({ tableInstance }) => {
+            setTableInstance(tableInstance);
+            tableInstance.on('sort_click', (params: any) => {
+              console.log(params, 'params');
+              return true;
+            });
+            tableInstance.on('change_cell_value', (params: any) => {
+              console.log(params, 'params');
+            });
+            tableInstance.on('scroll', () => {
+              // no-op
+            });
+            // 持有 latestTableInstance 引用，避免 eslint 警告未使用变量
+            void latestTableInstance;
+          },
+        }}
+      />
     </div>
   );
 };

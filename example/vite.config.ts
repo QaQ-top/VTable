@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       alias: [
+        { find: '@', replacement: path.resolve(__dirname, 'src') },
         // Local monorepo packages -> source
         { find: /^@visactor\/vtable\/es\/(.*)/, replacement: path.resolve(monorepoRoot, 'packages/vtable/src/$1') },
         { find: '@visactor/vtable-sheet', replacement: path.resolve(monorepoRoot, 'packages/vtable-sheet/src/index.ts') },
