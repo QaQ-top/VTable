@@ -1,0 +1,65 @@
+{
+  "name": "onchain-v-table",
+  "version": "0.1.0",
+  "description": "聚合 vtable / vtable-sheet / vtable-plugins / vtable-editors 的修复版，example 工程同时也是可发布的 npm 包。",
+  "private": false,
+  "type": "module",
+  "main": "./dist/onchain-v-table.umd.cjs",
+  "module": "./dist/onchain-v-table.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/onchain-v-table.js",
+      "require": "./dist/onchain-v-table.umd.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "src/entry.ts"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:lib": "tsc --noEmit && vite build --mode lib",
+    "preview": "vite preview",
+    "pack": "pnpm pack"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "dependencies": {
+    "@internal/ts-config": "file:../share/ts-config",
+    "@visactor/vdataset": "~1.0.17",
+    "@visactor/vrender": "~1.1.8",
+    "@visactor/vrender-animate": "~1.1.8",
+    "@visactor/vrender-components": "~1.1.8",
+    "@visactor/vrender-core": "~1.1.8",
+    "@visactor/vrender-kits": "~1.1.8",
+    "@visactor/vscale": "~1.0.17",
+    "@visactor/vutils": "~1.0.17",
+    "@visactor/vutils-extension": "~2.0.12",
+    "axios": "^1.4.0",
+    "big.js": "6.2.2",
+    "cssfontparser": "^1.2.1",
+    "exceljs": "4.4.0",
+    "file-saver": "2.0.5",
+    "gifuct-js": "2.1.2",
+    "inversify": "6.0.1",
+    "lodash": "4.17.21",
+    "react": "18.2.0",
+    "react-dom": "18.2.0"
+  },
+  "devDependencies": {
+    "@babel/core": "7.20.12",
+    "@babel/preset-env": "7.20.2",
+    "@types/node": "^20.0.0",
+    "@types/react": "18.2.79",
+    "@types/react-dom": "18.2.25",
+    "@vitejs/plugin-react": "latest",
+    "typescript": "4.9.5",
+    "vite": "latest"
+  }
+}
