@@ -5,7 +5,7 @@ import {
   TableEventHandlersEventArgumentMap,
   TableEventHandlersReturnMap,
 } from '@visactor/vtable/es/ts-types';
-import { CustomEvent, CustomEventName, OnChainVTableProps } from './type';
+import { CustomEvent, CustomEventName, OnChainVTableProps } from './types';
 import { VTableFeatureUtils } from './feature';
 import type { CustomEditor, Editor } from './editor';
 import { WholeRow } from './feature/types';
@@ -28,15 +28,11 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   get hasHeader() {
-    return !!this.header.length;
+    return !!this.columns.length;
   }
 
   get hasNumberColumn() {
     return !!this.options.rowSeriesNumber;
-  }
-
-  get isGroup() {
-    return !!this.correctOptions.extra?.group;
   }
 
   constructor(container: HTMLElement, options: Options<Row>) {
@@ -45,20 +41,6 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     this.namespace = typeof options.namespace == 'function' ? options.namespace() : options.namespace!;
     this.configProviderProps = options.configProviderProps;
     paste(this);
-  }
-
-  updateDimension(dimension: string) {
-    const group = this.correctOptions.extra?.group;
-    if (group) {
-      this.records.forEach((record) => {
-        const { isEmpty, isButton } = VTableFeatureUtils.getMergeType(record);
-        if (isEmpty || isButton) {
-          (record as any)[dimension] = record[group.dimension];
-        }
-      });
-      group.dimension = dimension;
-      super.setRecords(this.records);
-    }
   }
 
   getInsertionRecords(param: number | Row[]) {

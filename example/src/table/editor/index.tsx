@@ -260,7 +260,6 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
 
   async isDisabled(address: CellAddress) {
     const disabled =
-      VTableFeatureUtils.isGroupMergeCell({ tableInstance: this.tableInstance, ...address }) ||
       this.options?.props?.disabled ||
       (await this.options?.onDisabled?.({
         editor: this,

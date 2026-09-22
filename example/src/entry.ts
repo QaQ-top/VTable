@@ -4,3 +4,5 @@ export * as VTable from '@visactor/vtable';
 export * as VTableSheet from '@visactor/vtable-sheet';
 export * as VTableEditors from '@visactor/vtable-editors';
 export * as VTablePlugins from '@visactor/vtable-plugins';
+
+export { RightClickMenuKey, EditorSymbol, Placement } from './const';
