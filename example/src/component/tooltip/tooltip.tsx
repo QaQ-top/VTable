@@ -33,12 +33,14 @@ export const VTableTooltip: React.FC<{
         open={true}
         arrow={false}
         mouseEnterDelay={0}
+        align={{ offset: [0, 0] }}
         classNames={{
           container: `${props.options?.className ?? ''} v_table_tooltip`,
         }}
+        
         styles={{
           root: {
-            pointerEvents: 'none',
+            // pointerEvents: 'none',
             minWidth: props.minWidth,
             maxWidth: styles?.maxWidth,
             maxHeight: styles?.maxHeight,
