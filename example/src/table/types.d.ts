@@ -78,10 +78,7 @@ export type VTableColumn<Row extends WholeRow> = {
  * Omit columns/menu/tooltip/records（wrapper 二次加工），加 OnChain 专属字段
  */
 export interface OnChainVTableProps<Row extends WholeRow>
-  extends Omit<
-      VTable.TYPES.ListTableConstructorOptions,
-      'columns' | 'menu' | 'tooltip' | 'records'
-    >,
+  extends Omit<VTable.TYPES.ListTableConstructorOptions, 'columns' | 'menu' | 'tooltip' | 'records'>,
     BaseComponentProps {
   /** 行唯一键；构造时同步成 string 存到 ListTable.rowKey */
   rowKey: string | (() => string);

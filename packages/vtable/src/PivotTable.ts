@@ -2180,6 +2180,22 @@ export class PivotTable extends BaseTable implements PivotTableAPI {
         }
       }
       this.scenegraph.updateRowsHeight(rows, deltaYs);
+    } else {
+      // 非 auto 行（defaultRowHeight 是数字）：pivot 表格也需要在 editStyle 内容变化后重算行高，
+      // 原本只覆盖了 auto 行；computeRowHeight 内部走 Math.max(defaultRowHeight, latestMinHeight) 路径
+      const rows: number[] = [];
+      const deltaYs: number[] = [];
+      for (let sRow = startRow; sRow <= range.end.row; sRow++) {
+        if (!this.internalProps._heightResizedRowMap.has(sRow)) {
+          const oldHeight = this.getRowHeight(sRow);
+          const newHeight = computeRowHeight(sRow, 0, this.colCount - 1, this);
+          if (newHeight !== oldHeight) {
+            rows.push(sRow);
+            deltaYs.push(newHeight - oldHeight);
+          }
+        }
+      }
+      this.scenegraph.updateRowsHeight(rows, deltaYs);
     }
 
     this.scenegraph.updateNextFrame();

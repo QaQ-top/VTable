@@ -57,6 +57,7 @@ import type {
   ListTableConstructorOptions
 } from '../ts-types';
 import { event, style as utilStyle } from '../tools/helper';
+import { computeLatestRowMinHeight } from '../scenegraph/layout/compute-row-height';
 
 import { TABLE_EVENT_TYPE } from './TABLE_EVENT_TYPE';
 import { EventHandler } from '../event/EventHandler';
@@ -481,6 +482,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
     internalProps._colRangeWidthsMap = new Map();
     internalProps._widthResizedColMap = new Set();
     internalProps._heightResizedRowMap = new Set();
+    internalProps._featureResizedRowMap = new Set();
 
     this.colWidthsMap = new NumberMap();
     this.colContentWidthsMap = new NumberMap();
@@ -1594,6 +1596,15 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
    * @returns
    */
   _setRowHeight(row: number, height: number, clearCache?: boolean): void {
+    // editStyle 行：低于两行内容最小值就抬上去；同时记入 _featureResizedRowMap，
+    // 否则 getRowsHeight 快路径会用 defaultRowHeight 算出错的总高（即便 height 已 ≥ 最小值也要标记）
+    const latestMinHeight = computeLatestRowMinHeight(row, this);
+    if (latestMinHeight > 0) {
+      this.internalProps._featureResizedRowMap.add(row);
+      if (height < latestMinHeight) {
+        height = latestMinHeight;
+      }
+    }
     // this.rowHeightsMap.put(row, Math.round(height));
     this.rowHeightsMap.put(row, this.options.customConfig?._disableColumnAndRowSizeRound ? height : Math.round(height));
     // 清楚影响缓存
@@ -1633,7 +1644,9 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
       // !this.bottomFrozenRowCount &&
       !this.hasAutoImageColumn() &&
       !isDefaultRowHeightIsAuto &&
-      this.internalProps._heightResizedRowMap.size === 0
+      this.internalProps._heightResizedRowMap.size === 0 &&
+      // editStyle 撑高过的行也要走慢路径，否则 body 段会按 defaultRowHeight 累加，覆盖 rowHeightsMap 里的真实高度
+      this.internalProps._featureResizedRowMap.size === 0
     ) {
       /** 底部冻结开始行 */
       const bottomFrozenStartRow = this.rowCount - this.bottomFrozenRowCount;

@@ -1,7 +1,7 @@
 /* eslint-disable no-undef */
 import type { IThemeSpec } from '@src/vrender';
 import { RichText, Text } from '@src/vrender';
-import { convertInternal } from '../../tools/util';
+import { hasOwn, isEmptyValue } from '../../tools/util';
 import type { CellRange, ColumnIconOption } from '../../ts-types';
 import { IconFuncTypeEnum, IconPosition } from '../../ts-types';
 import { CellContent } from '../component/cell-content';
@@ -19,7 +19,104 @@ import { getTargetCell } from '../../event/util';
 import { TABLE_EVENT_TYPE } from '../../core/TABLE_EVENT_TYPE';
 // import { createLine } from '@src/vrender';
 
+
 type CellTextMark = Text | RichText;
+
+export interface CellLatestInfo {
+  latestValue: any;
+  compareValue: any;
+  isDeletion: boolean; // 上层空（仅显示下行，需要删除线）
+  lineCount: 1 | 2; // 1 = 单行；2 = 两行
+  primaryColor?: string;
+  decorationColor?: string;
+}
+
+// 两边都空、或值相等，都视为无变化
+export function isLatestChanged(oldValue: any, latestValue: any): boolean {
+  if (isEmptyValue(latestValue) && isEmptyValue(oldValue)) return false;
+  if (isEmptyValue(latestValue) || isEmptyValue(oldValue)) return true;
+  return latestValue !== oldValue;
+}
+
+// key 存在即视为有值（值可能为空字符串 = 保存过的删除）。isEmptyValue 不能用来判「值是否存在」
+export function getCellLatestInfo(
+  table: BaseTableAPI,
+  col: number,
+  row: number,
+  range: CellRange | undefined
+): CellLatestInfo | undefined {
+  if (!table || table.isHeader(col, row)) return undefined;
+  const layoutMap = table.internalProps?.layoutMap;
+  if (!layoutMap) return undefined;
+  if (layoutMap.isSeriesNumber(col, row)) return undefined;
+  if (layoutMap.isAggregation(col, row)) return undefined;
+
+  const sourceCol = range?.start?.col ?? col;
+  const sourceRow = range?.start?.row ?? row;
+  const define = table.getBodyColumnDefine(sourceCol, sourceRow);
+  const field = define?.field;
+  if (!field || Array.isArray(field)) return undefined;
+
+  const editStyle = table.options?.editStyle;
+  if (!editStyle || (!editStyle.latest && !editStyle.saved)) return undefined;
+
+  const record = table.getCellRawRecord(sourceCol, sourceRow);
+  if (!record || typeof record !== 'object') return undefined;
+
+  let latestForField: any;
+  let latestMapHasKey = false;
+  if (editStyle.latest) {
+    const map = record[editStyle.latest];
+    if (map && typeof map === 'object' && hasOwn(map, field)) {
+      latestMapHasKey = true;
+      latestForField = map[field];
+    }
+  }
+
+  let savedForField: any;
+  let savedMapHasKey = false;
+  if (editStyle.saved) {
+    const map = record[editStyle.saved];
+    if (map && typeof map === 'object' && hasOwn(map, field)) {
+      savedMapHasKey = true;
+      savedForField = map[field];
+    }
+  }
+
+  const originalForField = table.getCellValue(sourceCol, sourceRow);
+
+  // 选层规则：latest 优先；saved 只在 latest 没改过时跟原始比
+  let activeKey: string | undefined;
+  let activeColor: string | undefined;
+  let upperValue: any;
+  let compareValue: any;
+
+  if (latestMapHasKey && isLatestChanged(latestForField, savedForField)) {
+    activeKey = editStyle.latest;
+    activeColor = editStyle.latestColor;
+    upperValue = latestForField;
+    compareValue = savedMapHasKey ? savedForField : originalForField;
+  } else if (savedMapHasKey && isLatestChanged(savedForField, originalForField)) {
+    activeKey = editStyle.saved;
+    activeColor = editStyle.savedColor;
+    upperValue = savedForField;
+    compareValue = originalForField;
+  } else {
+    return undefined;
+  }
+
+  const decorationColor = editStyle.decorationColor;
+  const defaultPrimary = activeKey === editStyle.saved ? '#FF5600' : '#229633';
+  const primaryColor = activeColor ?? defaultPrimary;
+
+  if (isEmptyValue(upperValue)) {
+    return { latestValue: null, compareValue, isDeletion: true, lineCount: 1, primaryColor, decorationColor };
+  }
+  if (isEmptyValue(compareValue)) {
+    return { latestValue: upperValue, compareValue: null, isDeletion: false, lineCount: 1, primaryColor };
+  }
+  return { latestValue: upperValue, compareValue, isDeletion: false, lineCount: 2, primaryColor, decorationColor };
+}
 
 export function insertTextBeforeCellIcons<T extends CellTextMark>(cellGroup: Group, textMark: T): T {
   const insertableTextMark = getInsertableTextMark(cellGroup, textMark);
@@ -43,6 +140,30 @@ function getInsertableTextMark<T extends CellTextMark>(cellGroup: Group, textMar
     return clonedTextMark;
   }
   return textMark;
+}
+
+/**
+ * @description: 构造一个 Text mark：合并 cellTheme.text/baseAttr/extraAttr，设置 name 与 textBaseline。
+ * 用于消除 createCellContent 中多处重复的 `new Text(cellTheme.text ? Object.assign(...) : attr) + name + textBaseline` 样板。
+ */
+function buildTextMark({
+  name,
+  textBaseline,
+  cellTheme,
+  attribute,
+  extraAttribute
+}: {
+  name: string;
+  textBaseline: CanvasTextBaseline;
+  cellTheme: IThemeSpec;
+  attribute: Record<string, any>;
+  extraAttribute: Record<string, any>;
+}): Text {
+  const attr = Object.assign({}, attribute, extraAttribute);
+  const mark = new Text(cellTheme.text ? (Object.assign({}, cellTheme.text, attr) as any) : attr);
+  mark.name = name;
+  (mark as any).textBaseline = textBaseline;
+  return mark;
 }
 
 /**
@@ -82,7 +203,8 @@ export function createCellContent(
   textBaseline: CanvasTextBaseline,
   table: BaseTableAPI,
   cellTheme: IThemeSpec,
-  range: CellRange | undefined
+  range: CellRange | undefined,
+  latestInfo?: CellLatestInfo
 ) {
   // const leftIcons: ColumnIconOption[] = [];
   // const rightIcons: ColumnIconOption[] = [];
@@ -103,9 +225,10 @@ export function createCellContent(
   let absoluteRightIconWidth = 0;
 
   if (!Array.isArray(icons) || icons.length === 0) {
-    if (isValid(textStr)) {
+    if (isValid(textStr) || (latestInfo && !latestInfo.isDeletion)) {
       // 没有icon，cellGroup只添加WrapText
-      const { text, moreThanMaxCharacters } = breakString(textStr, table);
+      const safeTextStr = isValid(textStr) ? textStr : '';
+      const { text, moreThanMaxCharacters } = breakString(safeTextStr, table);
 
       const hierarchyOffset = range
         ? getHierarchyOffset(range.start.col, range.start.row, table)
@@ -148,53 +271,138 @@ export function createCellContent(
         keepCenterInLine: true
         // _debug_bounds: true
       };
-      const wrapText = new Text(cellTheme.text ? (Object.assign({}, cellTheme.text, attribute) as any) : attribute);
-      wrapText.name = 'text';
-      (wrapText as any).textBaseline = textBaseline;
+      if (latestInfo && latestInfo.lineCount === 1) {
+        const singleLineExtra = latestInfo.isDeletion
+          ? {
+              text: String(latestInfo.compareValue ?? textStr ?? ''),
+              lineThrough: 1,
+              decorationColor: latestInfo.decorationColor ?? '#ff4d4f'
+            }
+          : {
+              text: String(latestInfo.latestValue ?? ''),
+              fill: latestInfo.primaryColor,
+              fontStyle: 'italic',
+              lineThrough: 0
+            };
+        const wrapText = buildTextMark({
+          cellTheme,
+          attribute,
+          extraAttribute: singleLineExtra,
+          name: 'text',
+          textBaseline
+        });
+        cellGroup.appendChild(wrapText);
 
-      // const height = cellHeight - (padding[0] + padding[2]);
-      // const line = createLine({
-      //   x: 0,
-      //   // y: 0,
-      //   y: padding[0] + (height - 18) / 2,
-      //   points: [
-      //     {
-      //       x: 0,
-      //       y: 0
-      //     },
-      //     {
-      //       x: 100,
-      //       y: 0
-      //     }
-      //   ],
-      //   stroke: 'red'
-      // });
-      // line.name = 'line';
+        contentWidth = wrapText.AABBBounds.width();
+        contentHeight = wrapText.AABBBounds.height();
+      } else if (latestInfo && latestInfo.lineCount === 2) {
+        const newLineText = buildTextMark({
+          cellTheme,
+          attribute,
+          extraAttribute: {
+            text: String(latestInfo.latestValue ?? ''),
+            whiteSpace: 'no-wrap',
+            lineThrough: 0,
+            fill: latestInfo.primaryColor,
+            fontStyle: 'italic',
+            heightLimit: -1,
+            autoWrapText: false,
+            lineClamp: undefined
+          },
+          name: 'text-new',
+          textBaseline: 'top'
+        });
+        cellGroup.appendChild(newLineText);
 
-      // const line1 = createLine({
-      //   x: 0,
-      //   // y: 0,
-      //   y: padding[0] + (height - 18) / 2 + 18,
-      //   points: [
-      //     {
-      //       x: 0,
-      //       y: 0
-      //     },
-      //     {
-      //       x: 100,
-      //       y: 0
-      //     }
-      //   ],
-      //   stroke: 'red'
-      // });
-      // line1.name = 'line';
+        // 下行永远划线、字色走 cellTheme.text.fill（不写 fill 字段）
+        const oldLineExtra: Record<string, any> = {
+          text: String(latestInfo.compareValue ?? ''),
+          whiteSpace: 'no-wrap',
+          lineThrough: 1,
+          decorationColor: latestInfo.decorationColor ?? '#ff4d4f',
+          heightLimit: -1,
+          autoWrapText: false,
+          lineClamp: undefined
+        };
+        const oldLineText = buildTextMark({
+          cellTheme,
+          attribute,
+          extraAttribute: oldLineExtra,
+          name: 'text-old',
+          textBaseline: 'top'
+        });
+        cellGroup.appendChild(oldLineText);
 
-      cellGroup.appendChild(wrapText);
-      // cellGroup.appendChild(line);
-      // cellGroup.appendChild(line1);
+        // 两行垂直排布：内容整体垂直居中于 cellGroup，两行之间留 4px 间距
+        const firstLineHeight = newLineText.AABBBounds.height() || ((cellTheme?.text as any)?.fontSize as number) || 14;
+        const secondLineHeight = oldLineText.AABBBounds.height() || firstLineHeight;
+        const lineGap = 4;
+        const totalContentHeight = firstLineHeight + lineGap + secondLineHeight;
+        const groupHeight = (cellGroup.attribute.height as number) || cellHeight;
+        const startY = Math.max(0, (groupHeight - totalContentHeight) / 2);
+        newLineText.setAttribute('y', startY);
+        oldLineText.setAttribute('y', startY + firstLineHeight + lineGap);
 
-      contentWidth = wrapText.AABBBounds.width();
-      contentHeight = wrapText.AABBBounds.height();
+        contentWidth = Math.max(newLineText.AABBBounds.width(), oldLineText.AABBBounds.width());
+        contentHeight = firstLineHeight + lineGap + oldLineText.AABBBounds.height();
+        // 撑高 cellGroup，避免父容器 clip 导致第二行被裁掉（建议同时开启 autoRowHeight）
+        const neededHeight = contentHeight + padding[0] + padding[2];
+        if (neededHeight > (cellGroup.attribute.height as number)) {
+          cellGroup.setAttribute('height', neededHeight);
+        }
+      } else {
+        const wrapText = buildTextMark({
+          cellTheme,
+          attribute,
+          extraAttribute: {},
+          name: 'text',
+          textBaseline
+        });
+
+        // const height = cellHeight - (padding[0] + padding[2]);
+        // const line = createLine({
+        //   x: 0,
+        //   // y: 0,
+        //   y: padding[0] + (height - 18) / 2,
+        //   points: [
+        //     {
+        //       x: 0,
+        //       y: 0
+        //     },
+        //     {
+        //       x: 100,
+        //       y: 0
+        //     }
+        //   ],
+        //   stroke: 'red'
+        // });
+        // line.name = 'line';
+
+        // const line1 = createLine({
+        //   x: 0,
+        //   // y: 0,
+        //   y: padding[0] + (height - 18) / 2 + 18,
+        //   points: [
+        //     {
+        //       x: 0,
+        //       y: 0
+        //     },
+        //     {
+        //       x: 100,
+        //       y: 0
+        //     }
+        //   ],
+        //   stroke: 'red'
+        // });
+        // line1.name = 'line';
+
+        cellGroup.appendChild(wrapText);
+        // cellGroup.appendChild(line);
+        // cellGroup.appendChild(line1);
+
+        contentWidth = wrapText.AABBBounds.width();
+        contentHeight = wrapText.AABBBounds.height();
+      }
     }
   } else {
     // // icon分类
@@ -461,7 +669,12 @@ export function createCellContent(
       child.setAttribute('x', child.attribute.x + width - rightIconWidth + padding[3]);
     } else if (child.role === 'icon-absolute-right') {
       child.setAttribute('x', child.attribute.x + width - absoluteRightIconWidth + padding[3] + padding[1]);
-    } else if (child.name === 'content' || child.name === 'text') {
+    } else if (
+      child.name === 'content' ||
+      child.name === 'text' ||
+      child.name === 'text-new' ||
+      child.name === 'text-old'
+    ) {
       if (textAlign === 'center' && child.type !== 'richtext') {
         child.setAttribute('x', padding[3] + leftIconWidth + (width - leftIconWidth - rightIconWidth) / 2);
       } else if (textAlign === 'right' && child.type !== 'richtext') {
@@ -472,9 +685,12 @@ export function createCellContent(
     }
   });
 
-  // 更新各个部分纵向位置
+  // 更新各个部分纵向位置（两行 mark 在渲染分支已手动定位 y，这里跳过避免被覆盖）
   cellGroup.forEachChildren((child: any) => {
     if (child.name === CUSTOM_CONTAINER_NAME) {
+      return;
+    }
+    if (latestInfo && latestInfo.lineCount === 2 && (child.name === 'text-new' || child.name === 'text-old')) {
       return;
     }
     if (textBaseline === 'middle') {
@@ -486,10 +702,14 @@ export function createCellContent(
     }
   });
 
-  // 更新cell Group宽高
+  // 两行场景下 cellGroup.height 已被渲染分支撑高过，用 max 兜底保留
+  const finalHeight =
+    latestInfo && latestInfo.lineCount === 2
+      ? Math.max(height + padding[0] + padding[2], (cellGroup.attribute.height as number) || 0)
+      : height + padding[0] + padding[2];
   cellGroup.setAttributes({
     width: width + padding[1] + padding[3],
-    height: height + padding[0] + padding[2]
+    height: finalHeight
   } as any);
 }
 

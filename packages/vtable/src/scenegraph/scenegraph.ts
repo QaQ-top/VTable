@@ -53,7 +53,7 @@ import {
 } from './select/delete-select-border';
 import { updateRow } from './layout/update-row';
 import { handleTextStick } from './stick-text';
-import { computeRowHeight, computeRowsHeight } from './layout/compute-row-height';
+import { computeRowHeight, computeRowsHeight, computeLatestRowMinHeight } from './layout/compute-row-height';
 import { emptyGroup } from './utils/empty-group';
 import { dealBottomFrozen, dealFrozen, dealRightFrozen, resetFrozen, resetRowFrozen } from './layout/frozen';
 import {
@@ -1631,6 +1631,11 @@ export class Scenegraph {
   }
 
   setRowHeight(row: number, height: number) {
+    // 含 latest 值修改的行，禁止把行高压到放不下两行的最小值之下
+    const latestMinHeight = computeLatestRowMinHeight(row, this.table);
+    if (latestMinHeight > 0 && height < latestMinHeight) {
+      height = latestMinHeight;
+    }
     const oldHeight = this.table.getRowHeight(row);
     if (oldHeight === height) {
       return;

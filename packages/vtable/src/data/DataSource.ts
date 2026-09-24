@@ -1893,6 +1893,9 @@ export class DataSource extends EventTarget implements DataSourceAPI {
       } else {
         this.exchangeRecordData(sourceIndex, targetIndex);
       }
+      // 换位后旧 index 上的快照指向的 record 已经换了位置，
+      // 不清会让 getRawRecord 在新 index 上命中错位 snapshot，把 editStyle.latest 渲染到错行
+      this.beforeChangedRecordsMap.clear();
     }
   }
 

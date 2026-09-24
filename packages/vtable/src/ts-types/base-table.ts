@@ -107,6 +107,32 @@ import type { CustomCellStylePlugin } from '../plugins/custom-cell-style';
 import type { IVTablePlugin } from '../plugins/interface';
 import type { FederatedPointerEvent, IApp, IStage } from '@src/vrender';
 
+/**
+ * 编辑样式：用于展示单元格「最新/已保存」值与「原始」值的对比。配置后开启该特性。
+ * 优先级：latest > saved > 原始值。单元格只会展示最高优先级那一层的对比：
+ * - latest 有值 → latest vs (saved ?? 原始) 对比
+ * - latest 无值、saved 有值 → saved vs 原始 对比
+ * - 都没有 → 走默认渲染
+ *
+ * 对比规则（按选中层）：
+ * - 新值非空、旧值非空且不相等 → 两行（上：彩色斜体 / 下：原始带删除线）
+ * - 新值非空、旧值为空 → 单行新值（彩色斜体）
+ * - 新值为空、旧值非空 → 单行原始值（带删除线）
+ * - 两边都空或相等 → 走默认渲染
+ */
+export interface EditStyleOption {
+  /** record 上保存「最新/临时」值的字段名，例如 latestValue */
+  latest?: string;
+  /** 「最新/临时」值的颜色，默认绿色 */
+  latestColor?: string;
+  /** record 上保存「已保存」值的字段名，例如 savedValue */
+  saved?: string;
+  /** 「已保存」值的颜色，默认 #FF5600 */
+  savedColor?: string;
+  /** 删除线（旧值）的颜色，默认 #ff4d4f */
+  decorationColor?: string;
+}
+
 export interface IBaseTableProtected {
   element: HTMLElement;
   // scrollable: Scrollable;
@@ -179,6 +205,7 @@ export interface IBaseTableProtected {
 
   _widthResizedColMap: Set<number>; //记录下被手动调整过列宽的列号
   _heightResizedRowMap: Set<number>; //记录下被手动调整过行高的行号
+  _featureResizedRowMap: Set<number>; //editStyle 撑高过的行号；存在任一行就让 getRowsHeight 退到慢路径（避免 defaultRowHeight * count 把 rowHeightsMap 里的真实高度盖掉）
 
   bodyHelper: BodyHelper;
   headerHelper: HeaderHelper;
@@ -500,6 +527,8 @@ export interface BaseTableConstructorOptions {
    * Theme
    */
   theme?: ITableThemeDefine;
+  /** 编辑样式：用于展示单元格「最新值 vs 旧值」对比。配置后开启该特性 */
+  editStyle?: EditStyleOption;
   /** 宽度模式 */
   widthMode?: 'standard' | 'adaptive' | 'autoWidth';
   /** 高度模式 */
