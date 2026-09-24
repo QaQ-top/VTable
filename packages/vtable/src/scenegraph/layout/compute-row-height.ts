@@ -1,7 +1,6 @@
 import type { Group as VGroup } from '@src/vrender';
 import { RichText, Text } from '@src/vrender';
 import type { PivotHeaderLayoutMap } from '../../layout/pivot-header-layout';
-import { validToString } from '../../tools/util';
 import type {
   ColumnIconOption,
   ColumnTypeOption,
@@ -14,7 +13,7 @@ import type { BaseTableAPI, HeaderData } from '../../ts-types/base-table';
 import type { ColumnData, ColumnDefine, TextColumnDefine } from '../../ts-types/list-table/layout-map/api';
 import { getProp } from '../utils/get-prop';
 import { getQuadProps } from '../utils/padding';
-import { dealWithRichTextIcon } from '../utils/text-icon-layout';
+import { dealWithRichTextIcon, getCellLatestInfo } from '../utils/text-icon-layout';
 import type { ComputeAxisComponentHeight } from '../../components/axis/get-axis-component-size';
 import { Factory } from '../../core/factory';
 import { isArray, isFunction, isNumber, isObject, isValid } from '@visactor/vutils';
@@ -198,6 +197,18 @@ export function computeRowsHeight(
       // getRowHeight() in adaptive will return scaled height
       table.clearRowHeightCache();
     }
+    // 非auto行：含 latest 行的最小行高也要撑开，否则两行内容放不下
+    rowStart = rowStart ?? 0;
+    rowEnd = rowEnd ?? table.rowCount - 1;
+    for (let row = rowStart; row <= rowEnd; row++) {
+      const latestMinHeight = computeLatestRowMinHeight(row, table);
+      if (latestMinHeight > 0) {
+        const currentHeight = table.getRowHeight(row);
+        if (currentHeight < latestMinHeight) {
+          table._setRowHeight(row, latestMinHeight);
+        }
+      }
+    }
     if (update) {
       for (let row = rowStart; row <= rowEnd; row++) {
         newHeights[row] = table.getRowHeight(row);
@@ -352,10 +363,54 @@ export function computeRowsHeight(
 
 export function computeRowHeight(row: number, startCol: number, endCol: number, table: BaseTableAPI): number {
   if (table.internalProps._heightResizedRowMap.has(row)) {
-    return table.getRowHeight(row);
+    return getRowHeightWithLatestFloor(row, table, table.getRowHeight(row));
   }
 
   return computeRowHeightInternal(row, startCol, endCol, table, true);
+}
+
+/**
+ * 含 latest 值修改的行，最小高度要能放下两行（即使行不在自动行高模式下也强制抬高）
+ */
+function getRowHeightWithLatestFloor(row: number, table: BaseTableAPI, originalHeight: number): number {
+  const minHeight = computeLatestRowMinHeight(row, table);
+  if (minHeight > 0 && minHeight > originalHeight) {
+    return minHeight;
+  }
+  return originalHeight;
+}
+
+/**
+ * 计算该行因 latest 值修改所需的最小高度（叠加 padding）
+ */
+export function computeLatestRowMinHeight(row: number, table: BaseTableAPI): number {
+  if (!table || row < 0) return 0;
+
+  // editStyle 是 table 级配置，未配置直接退出
+  const editStyle = table.options?.editStyle;
+  if (!editStyle || (!editStyle.latest && !editStyle.saved)) return 0;
+
+  const startCol = 0;
+  const endCol = table.colCount - 1;
+  let maxNumericLineHeight = 0;
+  for (let col = startCol; col <= endCol; col++) {
+    if (table.isHeader(col, row)) continue;
+    if (table.internalProps.layoutMap?.isSeriesNumber(col, row)) continue;
+
+    // 复用 getCellLatestInfo：已经处理 latest/saved 选层 + 优先级 + 变化判定
+    const info = getCellLatestInfo(table, col, row, undefined);
+    if (!info || info.lineCount !== 2) continue;
+
+    const actStyle = table._getCellStyle(col, row);
+    const fontSize = (getProp('fontSize', actStyle, col, row, table) as number) || 14;
+    const lineHeight = (getProp('lineHeight', actStyle, col, row, table) as number) || fontSize;
+    maxNumericLineHeight = Math.max(maxNumericLineHeight, lineHeight);
+  }
+  if (maxNumericLineHeight === 0) return 0;
+  // 两行内容 + 4px 行间距 + padding（含上下 padding 各一次）
+  const firstCellStyle = table._getCellStyle(startCol, row);
+  const padding = getQuadProps(getProp('padding', firstCellStyle, startCol, row, table)) ?? [0, 0, 0, 0];
+  return maxNumericLineHeight * 2 + 4 + padding[0] + padding[2];
 }
 
 function computeRowHeightInternal(
@@ -368,6 +423,10 @@ function computeRowHeightInternal(
   const isAllRowsAuto =
     table.isAutoRowHeight(row) || (table.heightMode === 'adaptive' && table.options.autoHeightInAdaptiveMode !== false);
   if (!isAllRowsAuto && table.getDefaultRowHeight(row) !== 'auto') {
+    const latestMinHeight = computeLatestRowMinHeight(row, table);
+    if (latestMinHeight > 0) {
+      return Math.max(table.getDefaultRowHeight(row) as number, latestMinHeight);
+    }
     return table.getDefaultRowHeight(row) as number;
   }
 
@@ -945,6 +1004,14 @@ function computeTextHeight(col: number, row: number, cellType: ColumnTypeOption,
       } else {
         maxHeight = lines.length * lineHeight;
       }
+    }
+  }
+  // 含 latest 值修改（非删除）的单元格，会渲染两行，需要在行高中预留第二行
+  if (maxHeight && isValid(maxHeight)) {
+    const latestInfo = getCellLatestInfo(table, col, row, undefined);
+    if (latestInfo && !latestInfo.isDeletion) {
+      const numericLineHeight = typeof lineHeight === 'number' ? lineHeight : fontSize;
+      maxHeight += numericLineHeight;
     }
   }
   return getMergedCellSingleRowHeight(

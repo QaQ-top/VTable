@@ -6,6 +6,7 @@ import Styles from './index.module.less';
 import React, { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ListTable } from '../ListTable';
 import { EditorSymbol } from '@/const';
+import { BasicsAttribute } from '@/utils/attribute';
 import { closeCustomTooltip } from '../feature/tooltip';
 import type { CellAddress } from '@visactor/vtable/es/ts-types';
 import { VTableFeatureUtils } from '../feature';
@@ -15,8 +16,10 @@ import { createRoot } from 'react-dom/client';
 const EditorFormTemplate = <T extends React.FC>({
   component: Component,
   attribute,
-  configProviderProps,
-}: Parameters<React.FC<{ component: T; attribute: Omit<Parameters<T>[0], 'ref'>; configProviderProps?: ConfigProviderProps }>>[0]) => {
+  configProviderProps
+}: Parameters<
+  React.FC<{ component: T; attribute: Omit<Parameters<T>[0], 'ref'>; configProviderProps?: ConfigProviderProps }>
+>[0]) => {
   const ref = useRef<{ focus?: () => void }>(null);
   const props = attribute as any;
   useEffect(() => {
@@ -24,7 +27,17 @@ const EditorFormTemplate = <T extends React.FC>({
     closeCustomTooltip();
   }, []);
   return (
-    <ConfigProvider {...configProviderProps}>
+    <ConfigProvider
+      {...configProviderProps}
+      theme={{
+        ...configProviderProps?.theme,
+        token: {
+          ...configProviderProps?.theme?.token,
+          // 固定样式
+          borderRadius: 0
+        }
+      }}
+    >
       <Component {...props} ref={ref} />
     </ConfigProvider>
   );
@@ -48,7 +61,7 @@ const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: React
       },
       close() {
         setText('');
-      },
+      }
     });
   }, []);
   return (
@@ -57,12 +70,13 @@ const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: React
       open={open}
       color="#fff"
       placement="bottomLeft"
-      getPopupContainer={(node) => node.parentElement!}
+      align={{ offset: [0, 8] }}
+      getPopupContainer={node => node.parentElement!}
       styles={{
         container: {
           fontSize: 12,
-          color: textColor,
-        },
+          color: textColor
+        }
       }}
     >
       <div style={{ width: '100%', height: '100%' }}>{children}</div>
@@ -73,10 +87,6 @@ const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: React
 type RewriteOnChange<E extends Editor<any, any>, P extends Record<string, any>> = Omit<P, 'onChange'> & {
   onChange?: (this: E, ...params: Parameters<P['onChange']>) => ReturnType<P['onChange']>;
 };
-
-interface BasicsAttribute {
-  [k: string]: any;
-}
 
 interface EditorOptions<E extends Editor<any, any>, P extends Record<string, any>> {
   attr?: Partial<BasicsAttribute>;
@@ -116,19 +126,19 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     validator: Validator;
   };
 
-  constructor(tableInstance: ListTable<Row>, options?: any) {
+  constructor(tableInstance: ListTable<Row>, options?: EditorOptions<Editor<any, any>, P>) {
     this.tableInstance = tableInstance;
     this.options = options;
     this.type = new.target.name;
-    this.element.setAttribute(this.sign, this.type);
+    this.element.setAttribute(this.sign, `${this.type}/${this.tableInstance.namespace}`);
     this.element.style.cssText = this.baseStyle;
     this.element.classList.add(Styles.editor);
     this.verify = {
       setTip() {},
       close() {},
       validator: new Validator({
-        [this.type]: options?.rule || [],
-      }),
+        [this.type]: options?.rule || []
+      })
     };
     let editorRoot = createRoot(this.element);
     this.root = {
@@ -139,12 +149,12 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
       },
       unmount: () => {
         editorRoot.unmount();
-      },
+      }
     };
   }
 
   get attributeSelector() {
-    return `[${this.sign}=${this.type}]`;
+    return `[${this.sign}="${this.type}/${this.tableInstance.namespace}"]`;
   }
 
   get template() {
@@ -163,7 +173,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
         this.focusing = false;
         this.context?.endEdit();
         this.options?.props?.onBlur?.(...params);
-      },
+      }
     };
   }
 
@@ -201,7 +211,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
       this.editing = false;
       Object.assign(this.verify, {
         setTip() {},
-        close() {},
+        close() {}
       });
       this.root.unmount();
       this.tableInstance.off(this.scrollEventId!);
@@ -211,7 +221,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
 
   protected validate(value: T) {
     const result = this.verify.validator.validate({
-      [this.type]: value,
+      [this.type]: value
     });
     return result
       .then(() => {
@@ -230,7 +240,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     if (this.focusing) {
       return false;
     } else {
-      return this.validate(value).then((successful) => {
+      return this.validate(value).then(successful => {
         if (!successful) {
           this.setValue(this.dataValue);
         }
@@ -242,14 +252,14 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
   async customValidation({
     value,
     row,
-    col,
+    col
   }: {
     value: T;
   } & CellAddress) {
     if (await this.isDisabled({ row, col })) {
       return Promise.resolve(false);
     }
-    return this.validate(value).then((successful) => {
+    return this.validate(value).then(successful => {
       if (!successful) {
         const implicit = new ImplicitVerifyTip({ tableInstance: this.tableInstance, address: { col, row } });
         implicit.tip();
@@ -260,12 +270,11 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
 
   async isDisabled(address: CellAddress) {
     const disabled =
-      VTableFeatureUtils.isGroupMergeCell({ tableInstance: this.tableInstance, ...address }) ||
       this.options?.props?.disabled ||
       (await this.options?.onDisabled?.({
         editor: this,
         row: address.row,
-        col: address.col,
+        col: address.col
       }));
     return disabled;
   }
@@ -297,9 +306,9 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
       row,
       col,
       initialRect: referencePosition.rect,
-      onPositionChange: (rect) => {
+      onPositionChange: rect => {
         this.adjustPosition(rect);
-      },
+      }
     });
   }
 }
@@ -339,7 +348,7 @@ class ImplicitVerifyTip<Row extends WholeRow> {
       rect,
       col: this.col,
       row: this.row,
-      borderWidth: this.borderWidth,
+      borderWidth: this.borderWidth
     });
     this.adjustPosition(initialRect);
     this.tableInstance.container.appendChild(this.element);
@@ -350,10 +359,10 @@ class ImplicitVerifyTip<Row extends WholeRow> {
       row: this.row,
       col: this.col,
       initialRect,
-      onPositionChange: (rect) => {
+      onPositionChange: rect => {
         const style = getPositionStyles(rect);
         this.element.style.cssText = style;
-      },
+      }
     });
   }
 
@@ -372,7 +381,7 @@ class ImplicitVerifyTip<Row extends WholeRow> {
   }
 }
 
-class InputEditor<Row extends WholeRow> extends Editor<InputProps, Row> {
+class InputEditor<Row extends WholeRow> extends Editor<InputProps, Row, string> {
   static Name = EditorSymbol.Input;
   constructor(tableInstance: ListTable<Row>, options?: InputEditor<Row>['options']) {
     super(tableInstance, options);
@@ -389,17 +398,20 @@ class InputEditor<Row extends WholeRow> extends Editor<InputProps, Row> {
             const [event] = params;
             const value = event.target.value;
             this.changeValue({ value, params });
-          },
+          }
         }}
       />
     );
   }
 }
 
-class NumberEditor<Row extends WholeRow> extends Editor<InputNumberProps<number>, Row> {
+class NumberEditor<Row extends WholeRow> extends Editor<InputNumberProps<number>, Row, number> {
   static Name = 'Number';
   constructor(tableInstance: ListTable<Row>, options?: NumberEditor<Row>['options']) {
-    super(tableInstance, options);
+    super(tableInstance, {
+      ...options,
+      rule: options.rule ? [...[options.rule].flat(1), { type: 'number', message: '请输入数值' }] : undefined
+    });
   }
   override get template() {
     return (
@@ -408,9 +420,9 @@ class NumberEditor<Row extends WholeRow> extends Editor<InputNumberProps<number>
         configProviderProps={this.tableInstance.configProviderProps}
         attribute={{
           ...this.getDefaultConfig,
-          onChange: (value) => {
+          onChange: value => {
             this.changeValue({ value, params: [value] });
-          },
+          }
         }}
       />
     );
@@ -425,7 +437,7 @@ class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
   constructor({
     tableInstance,
     options,
-    component,
+    component
   }: {
     tableInstance: ListTable<Row>;
     component: T;
@@ -450,7 +462,7 @@ class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
             ...this.options?.props,
             onChange: (...params: any) => {
               this.options?.props?.onChange?.call(this, ...params);
-            },
+            }
           } as any
         }
       />
@@ -459,15 +471,15 @@ class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
 }
 
 function registerAll<Row extends WholeRow>(tableInstance: ListTable<Row>) {
-  [NumberEditor, InputEditor].forEach((Editor) => {
+  [NumberEditor, InputEditor].forEach(Editor => {
     VTable.register.editor(
-      Editor.Name,
+      `${Editor.Name}/${tableInstance.namespace}`,
       new Editor(tableInstance, {
-        rule: [{ required: false, message: '属性不能为空' }],
+        rule: [{ required: true, message: '属性不能为空' }],
         onDisabled() {
           return false;
-        },
-      }),
+        }
+      })
     );
   });
 }
@@ -486,7 +498,7 @@ function monitorPositionChange<Row extends WholeRow>({
   row,
   col,
   initialRect,
-  onPositionChange,
+  onPositionChange
 }: {
   tableInstance: ListTable<Row>;
   row: number;
@@ -509,15 +521,16 @@ function monitorPositionChange<Row extends WholeRow>({
   const maxTop = Math.max(canvasHeight - rowHeight - frozenLayout.bottom, 0);
   const minLeft = frozenLayout.left;
   const maxLeft = Math.max(canvasWidth - rowWidth - frozenLayout.right, 0);
+  console.log(tableInstance, 'tableInstance');
   return tableInstance.on('scroll', ({ scrollLeft, scrollTop }) => {
     const change = {
       top: scrollTop - startScrollTop,
-      left: scrollLeft - startScrollLeft,
+      left: scrollLeft - startScrollLeft
     };
     onPositionChange({
       ...rect,
       left: isFrozenColumn ? rect.left : Math.min(Math.max(rect.left - change.left, minLeft), maxLeft),
-      top: isFrozenRow ? rect.top : Math.min(Math.max(rect.top - change.top, minTop), maxTop),
+      top: isFrozenRow ? rect.top : Math.min(Math.max(rect.top - change.top, minTop), maxTop)
     });
   });
 }

@@ -18,41 +18,24 @@ export default function Link<Row extends WholeRow>(...[{ VText }, cellInfo]: Ren
           disableAutoClipedPoptip: true,
           cellInfo,
         }}
-        stateProxy={(stateName) => {
-          if (stateName == 'hover') {
-            return {
-              cursor: 'pointer',
-              fill: '#0568b9',
-              underline: 1,
-            };
-          }
-          if (stateName == 'down') {
-            return {
-              fill: '#024780',
-            };
-          }
-
-          return {};
-        }}
         onClick={(e) => {
           console.log(e, '1 onClick');
         }}
         onMouseDown={({ currentTarget }) => {
-          currentTarget.addState('down', true, false);
+          currentTarget.setAttribute('fill', '#024780');
           currentTarget.stage?.renderNextFrame();
         }}
         onMouseUp={({ currentTarget }) => {
-          currentTarget.removeState('down', false);
+          currentTarget.setAttribute('fill', '#0568b9');
           currentTarget.stage?.renderNextFrame();
         }}
         onMouseEnter={({ currentTarget }) => {
-          currentTarget.addState('hover', true, false);
+          currentTarget.setAttribute('underline', 1);
           currentTarget.stage?.renderNextFrame();
         }}
         onMouseLeave={function (params) {
           const { currentTarget } = params;
-          currentTarget.removeState('hover', false);
-          currentTarget.removeState('down', false);
+          currentTarget.setAttribute('underline', 0);
           currentTarget.stage?.renderNextFrame();
         }}
       />

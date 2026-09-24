@@ -35,7 +35,7 @@ import { Factory } from '../../core/factory';
 import type { CreateCheckboxCellGroup } from './cell-type/checkbox-cell';
 import { getHierarchyOffset } from '../utils/get-hierarchy-offset';
 import { getQuadProps } from '../utils/padding';
-import { updateCellContentHeight, updateCellContentWidth } from '../utils/text-icon-layout';
+import { updateCellContentHeight, updateCellContentWidth, getCellLatestInfo } from '../utils/text-icon-layout';
 import { isArray, isNumber, isValid } from '@visactor/vutils';
 import { breakString } from '../utils/break-string';
 import type { CreateRadioCellGroup } from './cell-type/radio-cell';
@@ -1113,6 +1113,15 @@ function canUseFastUpdate(
   const cellType = table.getBodyColumnType(col, row);
   const autoRowHeight = table.isAutoRowHeight(row);
   const value = table.getCellValue(col, row);
+
+  // 含 latest 的单元格需要两行渲染（含删除场景的删除线），不能走只更新单 text 的快速路径
+  if (getCellLatestInfo(table, col, row, undefined)) {
+    return false;
+  }
+  // 老 cellGroup 是 latest 两行结构时，需要走完整路径以恢复正常渲染
+  if (oldCellGroup.getChildByName('text-new') || oldCellGroup.getChildByName('text-old')) {
+    return false;
+  }
 
   if (
     !table.isHeader(col, row) &&

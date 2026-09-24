@@ -3,7 +3,7 @@ import { type IGraphic, type IText } from '@visactor/vtable/es/vrender';
 import type { ListTable } from '../ListTable';
 import { Placement } from '@/const';
 import { isNil } from 'lodash';
-import { OnChainVTableProps } from '../type';
+import { OnChainVTableProps } from '../types';
 import { generateCacheFn } from '@/utils';
 import Styles from './index.module.less';
 import React from 'react';

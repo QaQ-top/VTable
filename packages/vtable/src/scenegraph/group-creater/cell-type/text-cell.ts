@@ -4,7 +4,7 @@ import { isValid } from '@visactor/vutils';
 import { Group } from '../../graphic/group';
 // import { parseFont } from '../../utils/font';
 import { getFunctionalProp } from '../../utils/get-prop';
-import { createCellContent } from '../../utils/text-icon-layout';
+import { createCellContent, getCellLatestInfo, type CellLatestInfo } from '../../utils/text-icon-layout';
 import type { BaseTableAPI } from '../../../ts-types/base-table';
 import type { CellRange } from '../../../ts-types';
 import { getCellBorderStrokeWidth } from '../../utils/cell-border-stroke-width';
@@ -47,7 +47,8 @@ export function createCellGroup(
   renderDefault: boolean,
   cellTheme: IThemeSpec,
   range: CellRange | undefined,
-  isAsync: boolean
+  isAsync: boolean,
+  latestInfo?: CellLatestInfo
 ): Group {
   const isCornerCustomMergeContentCell =
     isCornerCustomMergeRange(range, table) && col === range.end.col && row === range.end.row;
@@ -160,7 +161,8 @@ export function createCellGroup(
       textBaseline,
       table,
       cellTheme,
-      range
+      range,
+      latestInfo ?? getCellLatestInfo(table, col, row, range)
     );
 
     if ((cellTheme as any)?._vtable?.marked) {

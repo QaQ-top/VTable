@@ -335,33 +335,6 @@ export class VTableFeatureUtils {
     }
   }
 
-  static getMergeType<Row extends WholeRow>(record: Row) {
-    const isEmpty = record.__type == 'empty';
-    const isButton = record.__type == 'button';
-    const isTitle = record.__type == 'title';
-
-    return {
-      isEmpty,
-      isButton,
-      isTitle,
-    };
-  }
-
-  static isGroupMergeCell<Row extends WholeRow>(
-    param: { tableInstance: ListTable<Row> } & CellAddress,
-    callback?: (param: { record?: Row; isGroupMergeCell: boolean }) => void,
-  ) {
-    if (param.tableInstance.isGroup) {
-      const record: Row = param.tableInstance.getRecordByRowCol(param.col, param.row);
-      const isGroupMergeCell = !!record.__type;
-      callback?.({ record, isGroupMergeCell });
-      return isGroupMergeCell;
-    } else {
-      callback?.({ isGroupMergeCell: false });
-      return false;
-    }
-  }
-
   static getSuspectedFnValue<T, P>(suspected: T | ((p: P) => T), p: P): T {
     if (typeof suspected == 'function') {
       return (suspected as Function)(p);

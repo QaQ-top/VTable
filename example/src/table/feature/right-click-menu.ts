@@ -12,7 +12,7 @@ const cellMenu: MenuListItem[] = [
   { text: '删除', menuKey: RightClickMenuKey.Delete },
   { text: '向下插入数据', menuKey: RightClickMenuKey.InsertDown },
   { text: '向下插入空行', menuKey: RightClickMenuKey.InsertDownEmpty },
-  { text: '删除行', menuKey: RightClickMenuKey.DeleteRow },
+  { text: '删除行', menuKey: RightClickMenuKey.DeleteRow }
 ];
 
 const getDefaultCellMenu = (field: string, row: number, col: number): VTable.TYPES.MenuListItem[] => {
@@ -29,7 +29,10 @@ interface GenerateDropDownMenuParams<Row extends WholeRow> {
 }
 
 const builtEvent: {
-  [k in RightClickMenuKey]?: <Row extends WholeRow>(event: DropDownMenuEventArgs, { tableInstance }: GenerateDropDownMenuParams<Row>) => void;
+  [k in RightClickMenuKey]?: <Row extends WholeRow>(
+    event: DropDownMenuEventArgs,
+    { tableInstance }: GenerateDropDownMenuParams<Row>
+  ) => void;
 } = {
   [RightClickMenuKey.Copy]: (params, { tableInstance }) => {
     copyData = tableInstance.getSelectedCellInfos() || [];
@@ -38,7 +41,7 @@ const builtEvent: {
     const values = VTableFeatureUtils.getSelectedCellValue({
       tableInstance,
       selectCells: copyData,
-      filter: (cellInfo) => cellInfo.cellLocation !== 'columnHeader',
+      filter: cellInfo => cellInfo.cellLocation !== 'columnHeader'
     });
     values.length && tableInstance.changeCellValidationValues(params.col, params.row, values);
   },
@@ -60,7 +63,7 @@ const builtEvent: {
     }
     const data = Object.assign({}, tableInstance.records[recordIndex]);
     const newRecords = tableInstance.getInsertionRecords([data]);
-    tableInstance.records.splice(recordIndex + 1, 0, ...newRecords as any);
+    tableInstance.records.splice(recordIndex + 1, 0, ...(newRecords as any));
     tableInstance.setRecords(tableInstance.records);
   },
   [RightClickMenuKey.InsertDownEmpty]: (params, { tableInstance }) => {
@@ -69,7 +72,7 @@ const builtEvent: {
     if (recordIndex < 0) {
       tableInstance.records.push(...(newRecords as any));
     } else {
-      tableInstance.records.splice(recordIndex + 1, 0, ...newRecords as any);
+      tableInstance.records.splice(recordIndex + 1, 0, ...(newRecords as any));
     }
     tableInstance.setRecords(tableInstance.records);
   },
@@ -83,20 +86,20 @@ const builtEvent: {
     if (selected.length && VTableFeatureUtils.cellIsSelectRange({ tableInstance, ...params, selectCells })) {
       const rows = Array.from(new Set(selected.map(({ row }) => row)))
         .sort((a, b) => b - a)
-        .map((row) => tableInstance.getRecordShowIndexByCell(0, row))
-        .filter((idx) => idx >= 0);
-      rows.forEach((idx) => tableInstance.records.splice(idx, 1));
+        .map(row => tableInstance.getRecordShowIndexByCell(0, row))
+        .filter(idx => idx >= 0);
+      rows.forEach(idx => tableInstance.records.splice(idx, 1));
     } else {
       tableInstance.records.splice(recordIndex, 1);
     }
     tableInstance.selectCells([]);
     tableInstance.setRecords(tableInstance.records);
-  },
+  }
 };
 
 function generateDropDownMenu<Row extends WholeRow>({ tableInstance }: { tableInstance: ListTable<Row> }) {
   const eventIds = [
-    tableInstance.on('dropdown_menu_click', (params) => {
+    tableInstance.on('dropdown_menu_click', params => {
       const { cellLocation, menuKey, field } = params;
       switch (cellLocation) {
         case 'body':
@@ -110,7 +113,7 @@ function generateDropDownMenu<Row extends WholeRow>({ tableInstance }: { tableIn
         case 'cornerHeader':
           break;
       }
-    }),
+    })
   ];
 
   return () => {
@@ -119,7 +122,9 @@ function generateDropDownMenu<Row extends WholeRow>({ tableInstance }: { tableIn
 }
 
 export const rightClickMenu = {
-  getCellMenu: (params?: VTable.TYPES.MenuListItem[] | ((field: string, row: number, col: number) => VTable.TYPES.MenuListItem[])) => {
+  getCellMenu: (
+    params?: VTable.TYPES.MenuListItem[] | ((field: string, row: number, col: number) => VTable.TYPES.MenuListItem[])
+  ) => {
     return (field: string, row: number, col: number) => {
       params = typeof params == 'function' ? params(field, row, col) : params;
       const menus = VTableFeatureUtils.mergeMenu(getDefaultCellMenu(field, row, col), params);
@@ -127,5 +132,5 @@ export const rightClickMenu = {
     };
   },
   builtEvent,
-  generateDropDownMenu,
+  generateDropDownMenu
 };

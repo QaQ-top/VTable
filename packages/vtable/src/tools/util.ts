@@ -53,6 +53,19 @@ export const isError = (v: any): boolean => isIt(v, 'error');
 export const isDocument = (v: any): boolean => isIt(v, 'document');
 export const isGlobal = (v: any): boolean => isIt(v, 'global');
 
+/**
+ * 判断 obj 是否具有指定 key 的 own property（不查原型链）。
+ * 用于规避 `key in obj` 在 plain object 上命中 `toString`/`constructor` 等原型属性。
+ */
+export function hasOwn(obj: object, key: PropertyKey): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/** 判断单元格值是否为"空"：null / undefined / ''。用于 latest 渲染时区分"无变化 / 删除 / 创建 / 值修改"。 */
+export function isEmptyValue(v: any): boolean {
+  return v === null || v === undefined || v === '';
+}
+
 export function merge(target: any, ...sources: any[]): any {
   if (!sources.length) {
     return target || {};

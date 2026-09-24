@@ -1,5 +1,5 @@
 import { WholeRow } from '../table/feature/types';
-import { CustomAttribute, VTableColumn } from '../table/type';
+import { CustomAttribute, VTableColumn } from '../table/types';
 import { IDefaultGraphicParamsType, IGroupGraphicAttribute } from '@visactor/vtable/es/vrender';
 
 export type Render<Row extends WholeRow> = VTableColumn<Row>['render'];
