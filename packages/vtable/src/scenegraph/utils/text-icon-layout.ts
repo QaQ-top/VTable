@@ -931,17 +931,22 @@ export function updateCellContentWidth(
   const textMark = cellGroup.getChildByName('text');
   const cellContent = cellGroup.getChildByName('content') as CellContent;
   let contentHeight: number;
-  if (textMark instanceof Text) {
-    oldTextHeight = textMark.AABBBounds.height();
-    textMark.setAttribute(
+  const contentOffset = scene.table.theme._contentOffset ?? 0;
+  // 文本类 mark 的 maxLineWidth = distWidth 减去 icon 宽度、padding、dx、_contentOffset
+  const updateTextMaxLineWidth = (mark: Text) => {
+    mark.setAttribute(
       'maxLineWidth',
       distWidth -
         leftIconWidth -
         rightIconWidth -
         (padding[1] + padding[3]) -
-        (textMark.attribute.dx ?? 0) -
-        (scene.table.theme._contentOffset ?? 0)
+        (mark.attribute.dx ?? 0) -
+        contentOffset
     );
+  };
+  if (textMark instanceof Text) {
+    oldTextHeight = textMark.AABBBounds.height();
+    updateTextMaxLineWidth(textMark);
     // contentWidth = textMark.AABBBounds.width();
     contentHeight = textMark.AABBBounds.height();
   } else if (textMark instanceof RichText) {
@@ -955,6 +960,14 @@ export function updateCellContentWidth(
     // contentWidth = cellContent.AABBBounds.width();
     contentHeight = cellContent.AABBBounds.height();
   }
+
+  // 两行 editStyle 的 text-new / text-old 也需要按新列宽更新 maxLineWidth，否则列宽变化后没有省略号会被硬切
+  cellGroup.forEachChildren((child: any) => {
+    if (child instanceof Text && (child.name === 'text-new' || child.name === 'text-old')) {
+      updateTextMaxLineWidth(child);
+      contentHeight = Math.max(contentHeight ?? 0, child.AABBBounds.height());
+    }
+  });
 
   const oldCellHeight = Math.round(Math.max(leftIconHeight, rightIconHeight, oldTextHeight) + padding[0] + padding[2]);
 
@@ -1009,6 +1022,10 @@ export function updateCellContentWidth(
       if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
         return;
       }
+      // 两行 editStyle 的 text-new/text-old 已由 createCellContent 手动定位，列宽调整时不要重置 y
+      if (child.name === 'text-new' || child.name === 'text-old') {
+        return;
+      }
       if (child.name === 'mark') {
         child.setAttribute('y', 0);
       } else if (textBaseline === 'middle') {
@@ -1022,6 +1039,10 @@ export function updateCellContentWidth(
   } else if (textBaseline === 'middle' || textBaseline === 'bottom') {
     cellGroup.forEachChildren((child: any) => {
       if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
+        return;
+      }
+      // 两行 editStyle 的 text-new/text-old 已由 createCellContent 手动定位，列宽调整时不要重置 y
+      if (child.name === 'text-new' || child.name === 'text-old') {
         return;
       }
       if (child.name === 'mark') {
@@ -1083,6 +1104,8 @@ export function updateCellContentHeight(
     child.setAttribute('dy', 0);
     if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
       // do nothing
+    } else if (child.name === 'text-new' || child.name === 'text-old') {
+      // 两行 editStyle 已由 createCellContent 手动定位，行高变化时不要重置 y
     } else if (child.name === 'mark') {
       child.setAttribute('y', 0);
     } else if (textBaseline === 'middle') {
