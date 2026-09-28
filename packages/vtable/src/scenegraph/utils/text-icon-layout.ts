@@ -196,6 +196,27 @@ function buildTextMark({
   return mark;
 }
 
+const LATEST_TEXT_LINE_GAP = 4;
+
+/**
+ * 定位 editStyle 两行 text-new/text-old 的 y。
+ * 传入 groupHeight（cellGroup 当前高度）和 themeFontSize（AABBBounds 还没算出来的兜底），
+ * 函数内部统一处理 firstLineHeight/lineGap/totalContentHeight/startY 的计算并写回两个 mark 的 y。
+ */
+function layoutTwoLineLatestTexts(
+  textNew: Text,
+  textOld: Text,
+  groupHeight: number,
+  themeFontSize?: number
+) {
+  const firstLineHeight = textNew.AABBBounds.height() || themeFontSize || 14;
+  const secondLineHeight = textOld.AABBBounds.height() || firstLineHeight;
+  const totalContentHeight = firstLineHeight + LATEST_TEXT_LINE_GAP + secondLineHeight;
+  const startY = Math.max(0, (groupHeight - totalContentHeight) / 2);
+  textNew.setAttribute('y', startY);
+  textOld.setAttribute('y', startY + firstLineHeight + LATEST_TEXT_LINE_GAP);
+}
+
 /**
  * @description: 创建单元格内容
  * cellGroup
@@ -364,22 +385,12 @@ export function createCellContent(
         cellGroup.appendChild(oldLineText);
 
         // 两行垂直排布：内容整体垂直居中于 cellGroup，两行之间留 4px 间距
-        const firstLineHeight = newLineText.AABBBounds.height() || ((cellTheme?.text as any)?.fontSize as number) || 14;
-        const secondLineHeight = oldLineText.AABBBounds.height() || firstLineHeight;
-        const lineGap = 4;
-        const totalContentHeight = firstLineHeight + lineGap + secondLineHeight;
-        const groupHeight = (cellGroup.attribute.height as number) || cellHeight;
-        const startY = Math.max(0, (groupHeight - totalContentHeight) / 2);
-        newLineText.setAttribute('y', startY);
-        oldLineText.setAttribute('y', startY + firstLineHeight + lineGap);
-
         contentWidth = Math.max(newLineText.AABBBounds.width(), oldLineText.AABBBounds.width());
-        contentHeight = firstLineHeight + lineGap + oldLineText.AABBBounds.height();
-        // 撑高 cellGroup，避免父容器 clip 导致第二行被裁掉（建议同时开启 autoRowHeight）
-        const neededHeight = contentHeight + padding[0] + padding[2];
-        if (neededHeight > (cellGroup.attribute.height as number)) {
-          cellGroup.setAttribute('height', neededHeight);
-        }
+        contentHeight =
+          (newLineText.AABBBounds.height() || 14) + LATEST_TEXT_LINE_GAP + (oldLineText.AABBBounds.height() || 14);
+        // 按 cellHeight（行高）定位文字；行高随后由 updateRowHeight 修正，
+        // updateCellContentHeight 会根据新的 cellGroup.height 重新计算 y
+        layoutTwoLineLatestTexts(newLineText, oldLineText, cellHeight, cellTheme?.text?.fontSize);
       } else {
         const wrapText = buildTextMark({
           cellTheme,
@@ -1129,13 +1140,22 @@ export function updateCellContentHeight(
     cellContent.updateHeight(newHeight);
   }
 
+  // 两行 editStyle：createCellContent 拿到的是旧行高 → updateRowHeight 改了行高后，
+  // 必须按新的 cellGroup.height 重算 text-new/text-old 的位置，否则文字贴顶
+  const textNew = cellGroup.getChildByName('text-new');
+  const textOld = cellGroup.getChildByName('text-old');
+  if (textNew instanceof Text && textOld instanceof Text) {
+    const groupHeight = cellGroup.attribute.height ?? distHeight;
+    layoutTwoLineLatestTexts(textNew, textOld, groupHeight);
+  }
+
   // 更新y方向位置
   cellGroup.forEachChildren((child: any) => {
     child.setAttribute('dy', 0);
     if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
       // do nothing
     } else if (child.name === 'text-new' || child.name === 'text-old') {
-      // 两行 editStyle 已由 createCellContent 手动定位，行高变化时不要重置 y
+      // 两行 editStyle y 已在上方按 cellGroup 新高度重算，这里跳过
     } else if (child.name === 'mark') {
       child.setAttribute('y', 0);
     } else if (textBaseline === 'middle') {
