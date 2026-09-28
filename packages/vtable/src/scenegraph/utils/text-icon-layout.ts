@@ -37,8 +37,25 @@ export function isLatestChanged(oldValue: any, latestValue: any): boolean {
   if (isEmptyValue(latestValue) || isEmptyValue(oldValue)) return true;
   return latestValue !== oldValue;
 }
-
-// key 存在即视为有值（值可能为空字符串 = 保存过的删除）。isEmptyValue 不能用来判「值是否存在」
+/**
+ * 有指这个对象内有key存在;
+ * 无指这个对象内无key存在;
+ * 空是指 undefined、null、""，注意数值0、布尔false都算有值
+ * saved和original不会出现===的情况，因为在latest就要出来，saved就是保存后的latest，所以latest要处理好是否真实修改的这种情况
+ * 1. latest有 saved无  original有 => 算修改，但是没保存，另外latest === original的话，不算修改，算7
+ * 2. latest有 saved无  original无 => 算新建，但是没保存
+ * 3. latest有 saved有  original有 => 算修改，但是之前有保存过修改，另外latest === saved的话，不算修改，算5
+ * 4. latest有 saved有  original无 => 算修改，但是之前有保存过新建，另外latest === saved的话，不算修改，算6
+ * 5. latest无 saved有  original有 => 算保存过的修改
+ * 6. latest无 saved有  original无 => 算保存过的新建
+ * 7. latest无 saved无  original有 => 无变化
+ * 8. latest无 saved有空  original有 => 算保存过的删除
+ * 9. latest有 saved有空  original有 => 算新建，但是之前有保存过的删除
+ * 10. latest有空 saved无  original有 => 算删除
+ * 11. latest有空 saved有  original有 => 算删除，但是之前有保存过修改
+ * 12. latest有空 saved有  original无 => 算删除，但是之前有保存过新建立
+ * 13. latest有空 saved无  original无 => 无变化
+ */
 export function getCellLatestInfo(
   table: BaseTableAPI,
   col: number,
@@ -83,19 +100,28 @@ export function getCellLatestInfo(
     }
   }
 
-  const originalForField = table.getCellValue(sourceCol, sourceRow);
+  const originalForField = table.getCellEditStyleOriginalValue(sourceCol, sourceRow);
 
-  // 选层规则：latest 优先；saved 只在 latest 没改过时跟原始比
   let activeKey: string | undefined;
   let activeColor: string | undefined;
   let upperValue: any;
   let compareValue: any;
 
-  if (latestMapHasKey && isLatestChanged(latestForField, savedForField)) {
-    activeKey = editStyle.latest;
-    activeColor = editStyle.latestColor;
-    upperValue = latestForField;
-    compareValue = savedMapHasKey ? savedForField : originalForField;
+  if (latestMapHasKey) {
+    const latestBaseline = savedMapHasKey ? savedForField : originalForField;
+    if (isLatestChanged(latestForField, latestBaseline)) {
+      activeKey = editStyle.latest;
+      activeColor = editStyle.latestColor;
+      upperValue = latestForField;
+      compareValue = latestBaseline;
+    } else if (savedMapHasKey && isLatestChanged(savedForField, originalForField)) {
+      activeKey = editStyle.saved;
+      activeColor = editStyle.savedColor;
+      upperValue = savedForField;
+      compareValue = originalForField;
+    } else {
+      return undefined;
+    }
   } else if (savedMapHasKey && isLatestChanged(savedForField, originalForField)) {
     activeKey = editStyle.saved;
     activeColor = editStyle.savedColor;
@@ -225,7 +251,7 @@ export function createCellContent(
   let absoluteRightIconWidth = 0;
 
   if (!Array.isArray(icons) || icons.length === 0) {
-    if (isValid(textStr) || (latestInfo && !latestInfo.isDeletion)) {
+    if (isValid(textStr) || latestInfo) {
       // 没有icon，cellGroup只添加WrapText
       const safeTextStr = isValid(textStr) ? textStr : '';
       const { text, moreThanMaxCharacters } = breakString(safeTextStr, table);

@@ -1035,6 +1035,8 @@ export interface BaseTableAPI {
   getCellOriginRecord: (col: number, row: number) => MaybePromiseOrUndefined;
   /** 获取单元格展示源数据 */
   getCellRawRecord: (col: number, row: number) => MaybePromiseOrUndefined;
+  /** 绕过 editStyle 代理，直接取 record 中原始字段值（用于 latest/saved 对比） */
+  getCellEditStyleOriginalValue: (col: number, row: number) => FieldData;
 
   _dropDownMenuIsHighlight: (col: number, row: number, index: number) => boolean;
   // bindEvents(): void;

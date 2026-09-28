@@ -2,6 +2,7 @@ import * as sort from '../tools/sort';
 import type {
   CustomAggregation,
   DataSourceAPI,
+  EditStyleOption,
   FieldAssessor,
   FieldData,
   FieldDef,
@@ -17,7 +18,7 @@ import type {
 import { AggregationType, HierarchyState } from '../ts-types';
 import { applyChainSafe, getOrApply, obj, isPromise, emptyFn } from '../tools/helper';
 import { EventTarget } from '../event/EventTarget';
-import { computeChildrenNodeLength, isAllDigits } from '../tools/util';
+import { computeChildrenNodeLength, hasOwn, isAllDigits } from '../tools/util';
 import { calculateArrayDiff } from '../tools/diff-cell';
 import { arrayEqual, cloneDeep, isArray, isNumber, isValid } from '@visactor/vutils';
 import type { BaseTableAPI } from '../ts-types/base-table';
@@ -128,6 +129,26 @@ export function getField(
 
 function isRecordContainer(value: any): boolean {
   return value !== null && typeof value === 'object';
+}
+
+/** 从 record 上读 editStyle 代理值（latest > saved）。
+ * 命中返回 { value }（value 可为 undefined / null，代表显式清空），未命中返回 undefined */
+function getEditStyleFieldValue(
+  record: any,
+  field: FieldDef | FieldFormat | number,
+  editStyle: EditStyleOption | undefined
+): { value: FieldData } | undefined {
+  if (!isRecordContainer(record)) return undefined;
+  if (isArray(field) || typeof field === 'function' || isFieldAssessor(field)) return undefined;
+  if (!editStyle) return undefined;
+  for (const key of [editStyle.latest, editStyle.saved]) {
+    if (!key) continue;
+    const map = record[key];
+    if (map && typeof map === 'object' && hasOwn(map, field)) {
+      return { value: map[field] };
+    }
+  }
+  return undefined;
 }
 
 function getRecordFieldPath(field: FieldDef | number): string[] | undefined {
@@ -1709,11 +1730,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     if (field === null) {
       return undefined;
     }
-    const record = this.getOriginalRecord(index);
-    // return getField(record, field);
-    return getField(record, field, col, row, table, (val: any) => {
-      this.fieldPromiseCallBack(index, field, val);
-    });
+    return this.readFieldWithEditStyle(this.getOriginalRecord(index), index, field, col, row, table);
   }
   protected getRawFieldData(
     index: number,
@@ -1725,8 +1742,22 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     if (field === null) {
       return undefined;
     }
-    const record = this.getRawRecord(index);
-    // return getField(record, field);
+    return this.readFieldWithEditStyle(this.getRawRecord(index), index, field, col, row, table);
+  }
+
+  /** 读 record 字段：editStyle 代理命中直接返回，否则走 getField（含路径解析/format） */
+  private readFieldWithEditStyle(
+    record: MaybePromiseOrUndefined,
+    index: number | number[],
+    field: FieldDef | FieldFormat | number,
+    col?: number,
+    row?: number,
+    table?: BaseTableAPI
+  ): FieldData {
+    const editStyleHit = getEditStyleFieldValue(record, field, table?.options?.editStyle);
+    if (editStyleHit !== undefined) {
+      return editStyleHit.value;
+    }
     return getField(record, field, col, row, table, (val: any) => {
       this.fieldPromiseCallBack(index, field, val);
     });
