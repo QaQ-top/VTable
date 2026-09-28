@@ -151,6 +151,20 @@ function getEditStyleFieldValue(
   return undefined;
 }
 
+/** 计算 editStyle 下的写入目标：editStyle.latest 配置则写到 record[editStyle.latest]，否则写原 record。
+ * 首次写入会惰性创建 latest map（始终用 {}，与原 record 形态解耦），
+ * 这样原始 record 的字段不被污染，getCellEditStyleOriginalValue 才能拿到干净的对比基准。 */
+function getEditStyleWriteTarget(record: any, editStyle: EditStyleOption | undefined): Record<string, any> {
+  if (!editStyle?.latest) return record;
+  const key = editStyle.latest;
+  // 行数据上可能没这个对象，或者既存但被写成了非对象（字符串/数字等脏数据），
+  // 都需要重新创建并赋值回 record[key]，避免后续 setRecordFieldValue 写入失败
+  if (!record[key] || typeof record[key] !== 'object') {
+    record[key] = {};
+  }
+  return record[key];
+}
+
 function getRecordFieldPath(field: FieldDef | number): string[] | undefined {
   if (Array.isArray(field)) {
     return field;
@@ -860,10 +874,11 @@ export class DataSource extends EventTarget implements DataSourceAPI {
         if (typeof beforeChangedValue === 'number' && isAllDigits(value)) {
           formatValue = parseFloat(value);
         }
+        const editStyle = table?.options?.editStyle;
         if (isPromise(record)) {
           return record
             .then(record => {
-              setRecordFieldValue(record, field, formatValue);
+              setRecordFieldValue(getEditStyleWriteTarget(record, editStyle), field, formatValue);
               return formatValue;
             })
             .catch((err: Error) => {
@@ -872,10 +887,14 @@ export class DataSource extends EventTarget implements DataSourceAPI {
             });
         }
         if (record) {
-          setRecordFieldValue(record, field, formatValue);
+          setRecordFieldValue(getEditStyleWriteTarget(record, editStyle), field, formatValue);
         } else {
           this.records[dataIndex as number] = this.addRecordRule === 'Array' ? [] : {};
-          setRecordFieldValue(this.records[dataIndex as number], field, formatValue);
+          setRecordFieldValue(
+            getEditStyleWriteTarget(this.records[dataIndex as number], editStyle),
+            field,
+            formatValue
+          );
         }
       }
     }
@@ -925,11 +944,12 @@ export class DataSource extends EventTarget implements DataSourceAPI {
       if (typeof beforeChangedValue === 'number' && isAllDigits(value)) {
         formatValue = parseFloat(value);
       }
+      const editStyle = table?.options?.editStyle;
       if (record) {
-        setRecordFieldValue(record, field, formatValue);
+        setRecordFieldValue(getEditStyleWriteTarget(record, editStyle), field, formatValue);
       } else if (rawRecords && typeof recordIndex === 'number') {
         rawRecords[recordIndex] = this.addRecordRule === 'Array' ? [] : {};
-        setRecordFieldValue(rawRecords[recordIndex], field, formatValue);
+        setRecordFieldValue(getEditStyleWriteTarget(rawRecords[recordIndex], editStyle), field, formatValue);
       }
     }
   }

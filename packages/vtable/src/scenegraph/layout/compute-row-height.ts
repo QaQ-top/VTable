@@ -407,10 +407,10 @@ export function computeLatestRowMinHeight(row: number, table: BaseTableAPI): num
     maxNumericLineHeight = Math.max(maxNumericLineHeight, lineHeight);
   }
   if (maxNumericLineHeight === 0) return 0;
-  // 两行内容 + 4px 行间距 + padding（含上下 padding 各一次）
+  // 两行内容 + padding（含上下 padding 各一次）
   const firstCellStyle = table._getCellStyle(startCol, row);
   const padding = getQuadProps(getProp('padding', firstCellStyle, startCol, row, table)) ?? [0, 0, 0, 0];
-  return maxNumericLineHeight * 2 + 4 + padding[0] + padding[2];
+  return maxNumericLineHeight * 2 + padding[0] + padding[2];
 }
 
 function computeRowHeightInternal(

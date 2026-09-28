@@ -12,6 +12,7 @@ import { getCellMergeInfo } from './get-cell-merge';
 import { getHierarchyOffset } from './get-hierarchy-offset';
 import type { BaseTableAPI } from '../../ts-types/base-table';
 import { isNil, isNumber, isValid, isValidNumber, merge } from '@visactor/vutils';
+import { isPromise } from '../../tools/helper';
 import { isMergeCellGroup } from './is-merge-cell-group';
 import { breakString } from './break-string';
 import { CUSTOM_CONTAINER_NAME } from '../component/custom';
@@ -77,7 +78,10 @@ export function getCellLatestInfo(
   const editStyle = table.options?.editStyle;
   if (!editStyle || (!editStyle.latest && !editStyle.saved)) return undefined;
 
-  const record = table.getCellRawRecord(sourceCol, sourceRow);
+  // 关键：latest/saved 必须读**当前** record（getCellRawRecord 返回的是首次编辑前的 snapshot，没有 latest 写入，永远拿不到）
+  // getCellOriginRecord 走 dataSource.get → getOriginalRecord，是当前 record；异步 record 此时还没 latest 写入，跳过即可
+  const record = table.getCellOriginRecord(sourceCol, sourceRow);
+  if (isPromise(record)) return undefined;
   if (!record || typeof record !== 'object') return undefined;
 
   let latestForField: any;
