@@ -23,6 +23,7 @@ import type { percentCalcObj } from '../../render/layout';
 import { emptyCustomLayout } from '../../components/react/react-custom-layout';
 import { getTargetCell } from '../../event/util';
 import type { Group } from '../graphic/group';
+import { getCellLatestInfo } from '../utils/edit-style';
 
 export const CUSTOM_MERGE_PRE_NAME = '_custom_';
 export const CUSTOM_CONTAINER_NAME = 'custom-container';
@@ -68,7 +69,8 @@ export function dealWithCustom(
       },
       table,
       originCol: col,
-      originRow: row
+      originRow: row,
+      editStyleInfo: getCellLatestInfo(table, range?.start.col ?? col, range?.start.row ?? row, range)
     };
     const customRenderObj = customLayout(arg);
     if (!customRenderObj) {
@@ -105,7 +107,8 @@ export function dealWithCustom(
         width,
         height
       },
-      table
+      table,
+      editStyleInfo: getCellLatestInfo(table, col, row, undefined)
     };
     const customRenderObj = customRender(arg);
     if (customRenderObj) {
@@ -457,6 +460,21 @@ export function decodeReactDom(dom: any, timeline?: ITimeline) {
   const type = dom.type;
   const { attribute, children, states, sharedStateDefinitions, animation } = dom.props;
   const g = type({ attribute });
+  // wrapper 组件返回的还是 React/OpenInula 元素（被 Object.freeze），不能再当 graphic 用
+  if (g && (isValid(g.$$typeof) || isValid(g.vtype))) {
+    // 外层 wrapper 上的 states/animation/sharedStateDefinitions 透传给内层，避免行为变化
+    // $$typeof/vtype 是 Symbol，spread 不会复制，需显式带上保证下一层还能识别为元素
+    const merged = { ...g.props };
+    if (!merged.states && states) merged.states = states;
+    if (!merged.animation && animation) merged.animation = animation;
+    if (!merged.sharedStateDefinitions && sharedStateDefinitions) {
+      merged.sharedStateDefinitions = sharedStateDefinitions;
+    }
+    return decodeReactDom(
+      { ...g, props: merged, $$typeof: g.$$typeof, vtype: g.vtype },
+      timeline
+    );
+  }
   parseToGraphic(g, dom.props);
   if (states) {
     g.states = states;
@@ -465,8 +483,11 @@ export function decodeReactDom(dom: any, timeline?: ITimeline) {
     g.sharedStateDefinitions = sharedStateDefinitions;
   }
 
-  g.id = attribute.id;
-  g.name = attribute.name;
+  // frozen 对象不能再挂属性；setAttribute 写的是 attribute 命名空间，语义不同，干脆跳过
+  if (Object.isExtensible(g)) {
+    g.id = attribute.id;
+    g.name = attribute.name;
+  }
   if (isArray(children)) {
     children.forEach((item: any) => {
       const c = decodeReactDom(item, timeline);

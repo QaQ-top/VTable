@@ -15,6 +15,20 @@ export interface CustomRenderFunctionArg<TypedTable = BaseTableAPI> {
   originRow?: number;
 
   forComputation?: boolean;
+
+  /**
+   * 当前单元格 editStyle 信息：最新值/对比值、行数、颜色等。
+   * 未配置 editStyle 或无差异时为 undefined；配置了 latest/saved 时可拿到最新值、对比值、lineCount、颜色。
+   * 自定义渲染可据此决定是否渲染两行（最新值 + 对比值的删除线）。
+   */
+  editStyleInfo?: {
+    latestValue: FieldData;
+    compareValue: FieldData;
+    isDeletion: boolean;
+    lineCount: 1 | 2;
+    primaryColor?: string;
+    decorationColor?: string;
+  };
 }
 interface baseElement {
   elementKey?: string;

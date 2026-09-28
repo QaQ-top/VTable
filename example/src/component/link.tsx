@@ -1,9 +1,14 @@
+import { VText } from '@visactor/vtable';
 import { VTableFeatureUtils } from '../table/feature';
 import { WholeRow } from '../table/feature/types';
 import Cell from './cell';
-import { RenderParams } from './types';
+import { CellInfo, RenderParams } from './types';
 
-export default function Link<Row extends WholeRow>(...[{ VText }, cellInfo]: RenderParams<Row>): any {
+export default function Link<Row extends WholeRow>({
+  attribute: { cellInfo }
+}: {
+  attribute: { cellInfo: CellInfo<Row>['cellInfo'] };
+}): any {
   const cellStyles = VTableFeatureUtils.getCellTextStyles(cellInfo);
   return (
     <Cell<Row> attribute={{ cellInfo }}>
@@ -16,9 +21,9 @@ export default function Link<Row extends WholeRow>(...[{ VText }, cellInfo]: Ren
           ellipsis: true,
           lineHeight: '150%',
           disableAutoClipedPoptip: true,
-          cellInfo,
+          cellInfo
         }}
-        onClick={(e) => {
+        onClick={e => {
           console.log(e, '1 onClick');
         }}
         onMouseDown={({ currentTarget }) => {

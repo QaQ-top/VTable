@@ -296,7 +296,7 @@ const columns: VTableColumn<Record>[] = [
     width: 'auto',
     render: (...params) => {
       return {
-        rootContainer: Link(...params)
+        rootContainer: <Link attribute={{ cellInfo: params[1] }} />
       };
     },
     sort: true,
