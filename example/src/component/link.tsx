@@ -3,6 +3,7 @@ import { VTableFeatureUtils } from '../table/feature';
 import { WholeRow } from '../table/feature/types';
 import Cell from './cell';
 import { CellInfo, RenderParams } from './types';
+import EditStyle from './edit-style';
 
 export default function Link<Row extends WholeRow>({
   attribute: { cellInfo }
@@ -11,17 +12,17 @@ export default function Link<Row extends WholeRow>({
 }): any {
   const cellStyles = VTableFeatureUtils.getCellTextStyles(cellInfo);
   return (
-    <Cell<Row> attribute={{ cellInfo }}>
+    <EditStyle attribute={{ cellInfo }}>
       <VText
         attribute={{
+          cellInfo,
           ...cellStyles,
-          text: cellInfo.value,
+          text: cellInfo?.value,
           fill: '#0568b9',
           textBaseline: 'top',
           ellipsis: true,
           lineHeight: '150%',
-          disableAutoClipedPoptip: true,
-          cellInfo
+          disableAutoClipedPoptip: true
         }}
         onClick={e => {
           console.log(e, '1 onClick');
@@ -44,6 +45,6 @@ export default function Link<Row extends WholeRow>({
           currentTarget.stage?.renderNextFrame();
         }}
       />
-    </Cell>
+    </EditStyle>
   );
 }

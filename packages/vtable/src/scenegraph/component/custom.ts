@@ -459,7 +459,7 @@ export function decodeReactDom(dom: any, timeline?: ITimeline) {
   }
   const type = dom.type;
   const { attribute, children, states, sharedStateDefinitions, animation } = dom.props;
-  const g = type({ attribute });
+  const g = type({ attribute, children });
   // wrapper 组件返回的还是 React/OpenInula 元素（被 Object.freeze），不能再当 graphic 用
   if (g && (isValid(g.$$typeof) || isValid(g.vtype))) {
     // 外层 wrapper 上的 states/animation/sharedStateDefinitions 透传给内层，避免行为变化

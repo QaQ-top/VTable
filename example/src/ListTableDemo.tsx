@@ -9,6 +9,7 @@ import Link from './component/link';
 import Cell from './component/cell';
 import useStore from '@/utils/useStore';
 import useLatest from '@/utils/useLatest';
+import { EditStyle } from './component';
 
 const records = [
   {
@@ -25,10 +26,12 @@ const records = [
     230517143221041: '-0.605',
     latestValue: {
       230517143221027: 'DA-2026-236570',
+      230517143221030: 'JM-15581',
+      altIcons: "front-assistant"
     }
   },
   {
-    230517143221027: 'CA-2018-115427',
+    230517143221027: '',
     230517143221030: 'EB-13975',
     230517143221032: '',
     230517143221023: 'Office Supplies',
@@ -40,12 +43,14 @@ const records = [
     230517143221040: '20.72',
     230517143221041: '6.475',
     latestValue: {
-      230517143221032: "Office Supplies ++++"
+      230517143221032: 'Office Supplies ++++',
+      230517143221027: 'CA-2018-115427',
+      altIcons: "front-assistant"
     },
     savedValue: {
-      230517143221032: "Office Supplies ++++",
+      230517143221032: 'Office Supplies ++++',
       230517143221041: 45.3,
-      230517143221024: '',
+      230517143221024: ''
     }
   },
   {
@@ -61,9 +66,10 @@ const records = [
     230517143221040: '13.904',
     230517143221041: '4.519',
     latestValue: {
+      230517143221027: null,
       230517143221032: 'Cardinal Slant-D Ring Binder',
       230517143221040: 6.45,
-      230517143221042: 9,
+      230517143221042: 9
     }
   },
   {
@@ -79,7 +85,7 @@ const records = [
     230517143221040: '52.776',
     230517143221041: '19.791',
     latestValue: {
-      230517143221032: ""
+      230517143221032: ''
     }
   },
   {
@@ -296,7 +302,8 @@ const columns: VTableColumn<Record>[] = [
     width: 'auto',
     render: (...params) => {
       return {
-        rootContainer: <Link attribute={{ cellInfo: params[1] }} />
+        rootContainer: <Link attribute={{ cellInfo: params[1] }} />,
+        renderDefault: false
       };
     },
     sort: true,
@@ -364,15 +371,15 @@ const columns: VTableColumn<Record>[] = [
     field: 'altIcons',
     title: 'Status Icon',
     width: 120,
-    render: (...[_, cellInfo]) => {
+    render: (...[{ VText }, cellInfo]) => {
       const type = cellInfo?.value as string | undefined;
       return {
         rootContainer: (
-          <Cell<any> attribute={{ cellInfo }}>
+          <EditStyle attribute={{ cellInfo }}>
             <Icon
               attribute={{
                 type,
-                size: 18,
+                size: 36,
                 color: '#666666',
                 hoverColor: '#1a73e8',
                 activeColor: '#024780',
@@ -380,8 +387,9 @@ const columns: VTableColumn<Record>[] = [
                 onHover: h => console.log('[Icon] hover', type, h)
               }}
             />
-          </Cell>
-        )
+          </EditStyle>
+        ),
+        renderDefault: false
       };
     }
   }
@@ -589,6 +597,7 @@ export const ListTableDemo: React.FC<{
   const baseProps = {
     configProviderProps: props.configProviderProps,
     widthMode: 'standard' as const,
+    heightMode: 'autoHeight',
     defaultRowHeight: 30,
     cellStyles: { padding: [0, 5, 0, 5] as number[], fontSize: 12 },
     rowSeriesNumber: {
@@ -637,8 +646,8 @@ export const ListTableDemo: React.FC<{
           extra={{ onCreated }}
           iconfont="//at.alicdn.com/t/c/font_3188056_7mgyuy2v9j9.js"
           editStyle={{
-            latest: "latestValue",
-            saved: "savedValue",
+            latest: 'latestValue',
+            saved: 'savedValue'
           }}
         />
         )

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { IGraphic, IGroup } from '@visactor/vtable/es/vrender';
 import { graphicCreator } from '@visactor/vtable/es/vrender';
+import { ICON_DEFAULT_COLOR, ICON_DEFAULT_SIZE } from '../const';
 
 // 解析后的图标条目：保留每个 <path> 的 d 和 fill，
 // 多色图标（folder 绿 + 对勾绿）逐 path 着色不会互相覆盖。
@@ -117,8 +118,6 @@ export function iconToDataUrl(type: string, opts: { size?: number; color?: strin
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-const DEFAULT_COLOR = '#666666';
-const DEFAULT_SIZE = 16;
 const VIEWBOX_SIZE = 1024;
 
 export interface IconProps {
@@ -139,7 +138,7 @@ export interface IconProps {
 export default function Icon({ attribute: opts }: { attribute: IconProps }): ReactNode {
   const type = opts.type;
   const entry = type ? ICON_MAP[type] : undefined;
-  const size = opts.size ?? DEFAULT_SIZE;
+  const size = opts.size ?? ICON_DEFAULT_SIZE;
   const userColor = opts.color;
   const hoverColor = opts.hoverColor;
   const activeColor = opts.activeColor;
@@ -156,8 +155,8 @@ export default function Icon({ attribute: opts }: { attribute: IconProps }): Rea
     for (const p of entry.paths) {
       // 多色保留每个 path 自己的 fill，单色统一用 userColor 覆盖
       const fill = entry.multiColor
-        ? p.fill ?? DEFAULT_COLOR
-        : userColor ?? p.fill ?? DEFAULT_COLOR;
+        ? p.fill ?? ICON_DEFAULT_COLOR
+        : userColor ?? p.fill ?? ICON_DEFAULT_COLOR;
       const child = graphicCreator.path?.({
         path: p.d,
         scaleX: scale,
@@ -174,7 +173,7 @@ export default function Icon({ attribute: opts }: { attribute: IconProps }): Rea
   // 回调时刻查 entry：闭包里的 entry 是首次渲染时的快照，iconfont 异步加载时不准
   const getEntry = () => (type ? ICON_MAP[type] : undefined);
   // 单色图标的默认色：未 hover、未 active 时各 path 共用的基准色
-  const idleColor = () => userColor ?? getEntry()?.paths[0]?.fill ?? DEFAULT_COLOR;
+  const idleColor = () => userColor ?? getEntry()?.paths[0]?.fill ?? ICON_DEFAULT_COLOR;
 
   // 多色图标不响应交互染色，单色图标全部 path 同步改色
   const applyColor = (color: string) => {

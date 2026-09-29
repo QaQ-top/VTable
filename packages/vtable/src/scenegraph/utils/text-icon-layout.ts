@@ -1,6 +1,6 @@
 /* eslint-disable no-undef */
 import type { IThemeSpec } from '@src/vrender';
-import { RichText, Text } from '@src/vrender';
+import { RichText, Text, createLine } from '@src/vrender';
 import type { CellRange, ColumnIconOption } from '../../ts-types';
 import { IconFuncTypeEnum, IconPosition } from '../../ts-types';
 import { CellContent } from '../component/cell-content';
@@ -18,7 +18,6 @@ import { breakString } from './break-string';
 import { CUSTOM_CONTAINER_NAME } from '../component/custom';
 import { getTargetCell } from '../../event/util';
 import { TABLE_EVENT_TYPE } from '../../core/TABLE_EVENT_TYPE';
-// import { createLine } from '@src/vrender';
 
 
 type CellTextMark = Text | RichText;
@@ -47,10 +46,7 @@ function getInsertableTextMark<T extends CellTextMark>(cellGroup: Group, textMar
   return textMark;
 }
 
-/**
- * @description: 构造一个 Text mark：合并 cellTheme.text/baseAttr/extraAttr，设置 name 与 textBaseline。
- * 用于消除 createCellContent 中多处重复的 `new Text(cellTheme.text ? Object.assign(...) : attr) + name + textBaseline` 样板。
- */
+// 合并 cellTheme.text/baseAttr/extraAttr 设 name + textBaseline
 function buildTextMark({
   name,
   textBaseline,
@@ -71,13 +67,10 @@ function buildTextMark({
   return mark;
 }
 
-const LATEST_TEXT_LINE_GAP = 4;
+export const LATEST_TEXT_LINE_GAP = 4;
+export const DEFAULT_DECORATION_COLOR = '#ff4d4f';
 
-/**
- * 定位 editStyle 两行 text-new/text-old 的 y。
- * 传入 groupHeight（cellGroup 当前高度）和 themeFontSize（AABBBounds 还没算出来的兜底），
- * 函数内部统一处理 firstLineHeight/lineGap/totalContentHeight/startY 的计算并写回两个 mark 的 y。
- */
+// 定位 editStyle 两行 text-new/text-old 的 y
 function layoutTwoLineLatestTexts(
   textNew: Text,
   textOld: Text,
@@ -90,6 +83,63 @@ function layoutTwoLineLatestTexts(
   const startY = Math.max(0, (groupHeight - totalContentHeight) / 2);
   textNew.setAttribute('y', startY);
   textOld.setAttribute('y', startY + firstLineHeight + LATEST_TEXT_LINE_GAP);
+}
+
+// VText.lineThrough 在某些 textBaseline 下偏移不准，用独立 Line。已有同名 Line 时只 setAttributes（resize），否则 createLine
+function updateEditStyleStrikethrough(
+  cellGroup: Group,
+  textMark: Text,
+  textBaseline: CanvasTextBaseline,
+  decorationColor: string
+) {
+  // VText 外部改完 attribute.y 后 _updateTag 脏，刷一次取最新 bbox；未脏时直接返回缓存
+  (textMark as any).tryUpdateAABBBounds();
+
+  const bboxY1 = textMark.AABBBounds.y1;
+  const bboxY2 = textMark.AABBBounds.y2;
+  const textX = textMark.AABBBounds.x1;
+  const textWidth = textMark.AABBBounds.width();
+
+  // lineY = bbox 中线；算不出来时退回 attribute.y + lineHeight/2
+  let lineY = (bboxY1 + bboxY2) / 2;
+  if (!isFinite(lineY) || bboxY2 <= bboxY1) {
+    const textHeight =
+      (textMark.attribute as any).lineHeight ?? (textMark.attribute as any).fontSize ?? 14;
+    const textY = textMark.attribute.y as number;
+    if (textBaseline === 'middle') {
+      lineY = textY;
+    } else if (textBaseline === 'bottom') {
+      lineY = textY - textHeight / 2;
+    } else {
+      lineY = textY + textHeight / 2;
+    }
+  }
+
+  if (textWidth <= 0 || !isFinite(textX) || !isFinite(lineY)) {
+    return;
+  }
+
+  const existing = cellGroup.getChildByName('strikethrough') as any;
+  const attrs = {
+    x: textX,
+    y: lineY,
+    points: [
+      { x: 0, y: 0 },
+      { x: textWidth, y: 0 }
+    ],
+    stroke: decorationColor,
+    lineWidth: 1,
+    pickable: false
+  } as any;
+
+  if (existing) {
+    existing.setAttributes(attrs);
+    return;
+  }
+
+  const line = createLine(attrs);
+  line.name = 'strikethrough';
+  cellGroup.appendChild(line);
 }
 
 /**
@@ -200,15 +250,12 @@ export function createCellContent(
       if (latestInfo && latestInfo.lineCount === 1) {
         const singleLineExtra = latestInfo.isDeletion
           ? {
-              text: String(latestInfo.compareValue ?? textStr ?? ''),
-              lineThrough: 1,
-              decorationColor: latestInfo.decorationColor ?? '#ff4d4f'
+              text: String(latestInfo.compareValue ?? textStr ?? '')
             }
           : {
               text: String(latestInfo.latestValue ?? ''),
               fill: latestInfo.primaryColor,
-              fontStyle: 'italic',
-              lineThrough: 0
+              fontStyle: 'italic'
             };
         const wrapText = buildTextMark({
           cellTheme,
@@ -228,7 +275,6 @@ export function createCellContent(
           extraAttribute: {
             text: String(latestInfo.latestValue ?? ''),
             whiteSpace: 'no-wrap',
-            lineThrough: 0,
             fill: latestInfo.primaryColor,
             fontStyle: 'italic',
             heightLimit: -1,
@@ -240,12 +286,10 @@ export function createCellContent(
         });
         cellGroup.appendChild(newLineText);
 
-        // 下行永远划线、字色走 cellTheme.text.fill（不写 fill 字段）
+        // 下行字色走 cellTheme.text.fill，划线由 updateEditStyleStrikethrough 加 Line
         const oldLineExtra: Record<string, any> = {
           text: String(latestInfo.compareValue ?? ''),
           whiteSpace: 'no-wrap',
-          lineThrough: 1,
-          decorationColor: latestInfo.decorationColor ?? '#ff4d4f',
           heightLimit: -1,
           autoWrapText: false,
           lineClamp: undefined
@@ -259,12 +303,11 @@ export function createCellContent(
         });
         cellGroup.appendChild(oldLineText);
 
-        // 两行垂直排布：内容整体垂直居中于 cellGroup，两行之间留 4px 间距
+        // 两行垂直居中于 cellGroup，行间留 LATEST_TEXT_LINE_GAP
         contentWidth = Math.max(newLineText.AABBBounds.width(), oldLineText.AABBBounds.width());
         contentHeight =
           (newLineText.AABBBounds.height() || 14) + LATEST_TEXT_LINE_GAP + (oldLineText.AABBBounds.height() || 14);
-        // 按 cellHeight（行高）定位文字；行高随后由 updateRowHeight 修正，
-        // updateCellContentHeight 会根据新的 cellGroup.height 重新计算 y
+        // 按 cellHeight 定位文字；行高由 updateRowHeight 修正后 updateCellContentHeight 会重算 y
         layoutTwoLineLatestTexts(newLineText, oldLineText, cellHeight, cellTheme?.text?.fontSize);
       } else {
         const wrapText = buildTextMark({
@@ -601,7 +644,7 @@ export function createCellContent(
     }
   });
 
-  // 更新各个部分纵向位置（两行 mark 在渲染分支已手动定位 y，这里跳过避免被覆盖）
+  // 更新纵向位置。两行 mark 在渲染分支已手动定位 y，这里跳过避免被覆盖
   cellGroup.forEachChildren((child: any) => {
     if (child.name === CUSTOM_CONTAINER_NAME) {
       return;
@@ -618,7 +661,32 @@ export function createCellContent(
     }
   });
 
-  // 两行场景下 cellGroup.height 已被渲染分支撑高过，用 max 兜底保留
+  // 此时 text/text-old 的 x、y 已是最终值，读 AABBBounds 拿到的就是绘制时真实位置
+  if (latestInfo) {
+    if (latestInfo.lineCount === 1 && latestInfo.isDeletion) {
+      const wrapText = cellGroup.getChildByName('text') as Text | undefined;
+      if (wrapText) {
+        updateEditStyleStrikethrough(
+          cellGroup,
+          wrapText,
+          textBaseline,
+          latestInfo.decorationColor ?? DEFAULT_DECORATION_COLOR
+        );
+      }
+    } else if (latestInfo.lineCount === 2) {
+      const oldLineText = cellGroup.getChildByName('text-old') as Text | undefined;
+      if (oldLineText) {
+        updateEditStyleStrikethrough(
+          cellGroup,
+          oldLineText,
+          'top',
+          latestInfo.decorationColor ?? DEFAULT_DECORATION_COLOR
+        );
+      }
+    }
+  }
+
+  // 两行场景 cellGroup.height 已被渲染分支撑高过，max 兜底保留
   const finalHeight =
     latestInfo && latestInfo.lineCount === 2
       ? Math.max(height + padding[0] + padding[2], (cellGroup.attribute.height as number) || 0)
@@ -877,7 +945,7 @@ export function updateCellContentWidth(
     contentHeight = cellContent.AABBBounds.height();
   }
 
-  // 两行 editStyle 的 text-new / text-old 也需要按新列宽更新 maxLineWidth，否则列宽变化后没有省略号会被硬切
+  // 两行 editStyle 的 text-new/text-old 也需要按新列宽更新 maxLineWidth，否则硬切无省略号
   cellGroup.forEachChildren((child: any) => {
     if (child instanceof Text && (child.name === 'text-new' || child.name === 'text-old')) {
       updateTextMaxLineWidth(child);
@@ -912,6 +980,18 @@ export function updateCellContentWidth(
     }
   });
 
+  const editStyleTextName =
+    cellGroup.getChildByName('text-old') ? 'text-old' : cellGroup.getChildByName('text') ? 'text' : null;
+  const editStyleText = editStyleTextName ? (cellGroup.getChildByName(editStyleTextName) as Text | undefined) : undefined;
+  if (editStyleText) {
+    updateEditStyleStrikethrough(
+      cellGroup,
+      editStyleText,
+      editStyleTextName === 'text-old' ? 'top' : textBaseline,
+      scene.table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
+    );
+  }
+
   // 如果autoRowHeight && 高度改变 更新y方向位置
   if (autoRowHeight) {
     let newHeight = Math.max(leftIconHeight, contentHeight, rightIconHeight); // + padding[0] + padding[2]
@@ -938,8 +1018,8 @@ export function updateCellContentWidth(
       if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
         return;
       }
-      // 两行 editStyle 的 text-new/text-old 已由 createCellContent 手动定位，列宽调整时不要重置 y
-      if (child.name === 'text-new' || child.name === 'text-old') {
+      // text-new/text-old 由 createCellContent 定位，列宽调整时不要重置 y
+      if (child.name === 'text-new' || child.name === 'text-old' || child.name === 'strikethrough') {
         return;
       }
       if (child.name === 'mark') {
@@ -957,8 +1037,8 @@ export function updateCellContentWidth(
       if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
         return;
       }
-      // 两行 editStyle 的 text-new/text-old 已由 createCellContent 手动定位，列宽调整时不要重置 y
-      if (child.name === 'text-new' || child.name === 'text-old') {
+      // text-new/text-old 由 createCellContent 定位，列宽调整时不要重置 y
+      if (child.name === 'text-new' || child.name === 'text-old' || child.name === 'strikethrough') {
         return;
       }
       if (child.name === 'mark') {
@@ -1015,13 +1095,20 @@ export function updateCellContentHeight(
     cellContent.updateHeight(newHeight);
   }
 
-  // 两行 editStyle：createCellContent 拿到的是旧行高 → updateRowHeight 改了行高后，
-  // 必须按新的 cellGroup.height 重算 text-new/text-old 的位置，否则文字贴顶
+  // 行高变化后按新的 cellGroup.height 重算 text-new/text-old 的位置
   const textNew = cellGroup.getChildByName('text-new');
   const textOld = cellGroup.getChildByName('text-old');
   if (textNew instanceof Text && textOld instanceof Text) {
     const groupHeight = cellGroup.attribute.height ?? distHeight;
     layoutTwoLineLatestTexts(textNew, textOld, groupHeight);
+    if (cellGroup.getChildByName('strikethrough')) {
+      updateEditStyleStrikethrough(
+        cellGroup,
+        textOld,
+        'top',
+        table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
+      );
+    }
   }
 
   // 更新y方向位置
@@ -1029,8 +1116,8 @@ export function updateCellContentHeight(
     child.setAttribute('dy', 0);
     if (child.type === 'rect' || child.type === 'chart' || child.name === CUSTOM_CONTAINER_NAME) {
       // do nothing
-    } else if (child.name === 'text-new' || child.name === 'text-old') {
-      // 两行 editStyle y 已在上方按 cellGroup 新高度重算，这里跳过
+    } else if (child.name === 'text-new' || child.name === 'text-old' || child.name === 'strikethrough') {
+      // text-new/text-old 已在上方按新高度重算
     } else if (child.name === 'mark') {
       child.setAttribute('y', 0);
     } else if (textBaseline === 'middle') {
@@ -1041,6 +1128,19 @@ export function updateCellContentHeight(
       child.setAttribute('y', padding[0]);
     }
   });
+
+  // 单行 editStyle：line 跟随 text 新 y 重定位
+  if (!(textNew instanceof Text && textOld instanceof Text)) {
+    const wrapText = cellGroup.getChildByName('text') as Text | undefined;
+    if (wrapText && cellGroup.getChildByName('strikethrough')) {
+      updateEditStyleStrikethrough(
+        cellGroup,
+        wrapText,
+        textBaseline,
+        table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
+      );
+    }
+  }
 }
 
 /**

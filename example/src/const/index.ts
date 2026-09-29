@@ -31,6 +31,17 @@ enum RecordType {
   Delete = 'delete',
 }
 
-const DeleteCellSymbol = new String('');
 
-export { RightClickMenuKey, EditorSymbol, Placement, RecordResult, RecordType, DeleteCellSymbol };
+/** Icon 默认尺寸/颜色：业务不传时 Icon 与依赖方（如 editStyle 算行高）共用同一份值 */
+const ICON_DEFAULT_SIZE = 16;
+const ICON_DEFAULT_COLOR = '#666666';
+
+export {
+  RightClickMenuKey,
+  EditorSymbol,
+  Placement,
+  RecordResult,
+  RecordType,
+  ICON_DEFAULT_SIZE,
+  ICON_DEFAULT_COLOR
+};
