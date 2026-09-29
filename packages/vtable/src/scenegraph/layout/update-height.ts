@@ -37,9 +37,13 @@ export function updateRowHeight(
   const shouldFlushCornerCustomMergeRanges = !pendingCornerCustomMergeRanges;
   pendingCornerCustomMergeRanges ??= new Map();
 
-  // 更新table行高存储
+  // 更新 rowHeightsMap；editStyle 行可能被 _setRowHeight 兜底抬高（appliedDetaY < detaY），
+  // 同步 cell 高度 / 后续行 y 用真实 delta，避免视觉上 row 看起来变矮。
+  let appliedDetaY = detaY;
   if (!skipTableHeightMap && detaY) {
-    scene.table._setRowHeight(row, scene.table.getRowHeight(row) + detaY, true);
+    const oldStoredHeight = scene.table.getRowHeight(row);
+    scene.table._setRowHeight(row, oldStoredHeight + detaY, true);
+    appliedDetaY = scene.table.getRowHeight(row) - oldStoredHeight;
   }
 
   for (let col = 0; col < scene.table.colCount; col++) {
@@ -59,8 +63,8 @@ export function updateRowHeight(
       cell,
       col,
       row,
-      height + detaY,
-      detaY,
+      height + appliedDetaY,
+      appliedDetaY,
       scene.table.isHeader(col, row),
       pendingCornerCustomMergeRanges
     );
@@ -72,9 +76,9 @@ export function updateRowHeight(
   let rowEnd = 0;
   // 更新header 高度
   if (row < scene.table.frozenRowCount) {
-    // scene.colHeaderGroup.setAttribute('height', scene.colHeaderGroup.attribute.height + detaY);
-    // scene.rowHeaderGroup.setAttribute('y', scene.rowHeaderGroup.attribute.y + detaY);
-    // scene.bodyGroup.setAttribute('y', scene.bodyGroup.attribute.y + detaY);
+    // scene.colHeaderGroup.setAttribute('height', scene.colHeaderGroup.attribute.height + appliedDetaY);
+    // scene.rowHeaderGroup.setAttribute('y', scene.rowHeaderGroup.attribute.y + appliedDetaY);
+    // scene.bodyGroup.setAttribute('y', scene.bodyGroup.attribute.y + appliedDetaY);
 
     rowStart = row + 1;
     rowEnd = scene.table.frozenRowCount - 1;
@@ -92,7 +96,7 @@ export function updateRowHeight(
     for (let rowIndex = rowStart; rowIndex <= rowEnd; rowIndex++) {
       const cellGroup = scene.highPerformanceGetCell(colIndex, rowIndex);
       if (cellGroup.role === 'cell') {
-        cellGroup.setAttribute('y', cellGroup.attribute.y + detaY);
+        cellGroup.setAttribute('y', cellGroup.attribute.y + appliedDetaY);
       }
     }
   }

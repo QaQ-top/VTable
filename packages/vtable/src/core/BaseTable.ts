@@ -483,6 +483,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
     internalProps._widthResizedColMap = new Set();
     internalProps._heightResizedRowMap = new Set();
     internalProps._featureResizedRowMap = new Set();
+    internalProps._featureRowMaxHeight = new Map();
 
     this.colWidthsMap = new NumberMap();
     this.colContentWidthsMap = new NumberMap();
@@ -1596,17 +1597,30 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
    * @returns
    */
   _setRowHeight(row: number, height: number, clearCache?: boolean): void {
-    // editStyle 行：低于两行内容最小值就抬上去；同时记入 _featureResizedRowMap，
-    // 否则 getRowsHeight 快路径会用 defaultRowHeight 算出错的总高（即便 height 已 ≥ 最小值也要标记）
+    // editStyle 行：当前 2-line 最小值兜底；曾经被抬起过（latest/saved 切回无变化）则按历史最大高度兜底，
+    // 防止失去焦点后回缩；_featureResizedRowMap 标记让 getRowsHeight 退到慢路径，避免被 defaultRowHeight 累加覆盖
     const latestMinHeight = computeLatestRowMinHeight(row, this);
+    let floor = latestMinHeight;
     if (latestMinHeight > 0) {
       this.internalProps._featureResizedRowMap.add(row);
-      if (height < latestMinHeight) {
-        height = latestMinHeight;
+    } else if (this.internalProps._featureResizedRowMap.has(row)) {
+      const historyMax = this.internalProps._featureRowMaxHeight.get(row) ?? 0;
+      if (historyMax > floor) {
+        floor = historyMax;
       }
+    }
+    if (floor > 0 && height < floor) {
+      height = floor;
     }
     // this.rowHeightsMap.put(row, Math.round(height));
     this.rowHeightsMap.put(row, this.options.customConfig?._disableColumnAndRowSizeRound ? height : Math.round(height));
+    // 记录 editStyle 行的最大高度，给后续 latestMinHeight=0 时兜底用
+    if (this.internalProps._featureResizedRowMap.has(row)) {
+      const cur = this.internalProps._featureRowMaxHeight.get(row) ?? 0;
+      if (height > cur) {
+        this.internalProps._featureRowMaxHeight.set(row, height);
+      }
+    }
     // 清楚影响缓存
     if (clearCache) {
       this._clearRowRangeHeightsMap(row);

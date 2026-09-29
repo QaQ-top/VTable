@@ -206,6 +206,7 @@ export interface IBaseTableProtected {
   _widthResizedColMap: Set<number>; //记录下被手动调整过列宽的列号
   _heightResizedRowMap: Set<number>; //记录下被手动调整过行高的行号
   _featureResizedRowMap: Set<number>; //editStyle 撑高过的行号；存在任一行就让 getRowsHeight 退到慢路径（避免 defaultRowHeight * count 把 rowHeightsMap 里的真实高度盖掉）
+  _featureRowMaxHeight: Map<number, number>; //editStyle 行历史上被抬到的最大行高；latest/saved 切回无变化（latestMinHeight=0）时作为兜底下限，防止行高回缩
 
   bodyHelper: BodyHelper;
   headerHelper: HeaderHelper;

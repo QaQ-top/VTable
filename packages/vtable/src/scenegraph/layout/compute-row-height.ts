@@ -1009,7 +1009,7 @@ function computeTextHeight(col: number, row: number, cellType: ColumnTypeOption,
   // 含 latest 值修改（非删除）的单元格，会渲染两行，需要在行高中预留第二行
   if (maxHeight && isValid(maxHeight)) {
     const latestInfo = getCellLatestInfo(table, col, row, undefined);
-    if (latestInfo && !latestInfo.isDeletion) {
+    if (latestInfo && latestInfo.lineCount === 2) {
       const numericLineHeight = typeof lineHeight === 'number' ? lineHeight : fontSize;
       maxHeight += numericLineHeight;
     }
