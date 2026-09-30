@@ -724,6 +724,9 @@ function computeCustomRenderHeight(col: number, row: number, table: BaseTableAPI
       table,
       originCol: col,
       originRow: row,
+      // 透传 editStyleInfo：和 dealWithCustom 保持一致。否则 EditStyle 走"无 editStyle"分支只渲染单行，
+      // AABBBounds 只覆盖单个图标，真实渲染双行时第二个图标被 cellGroup.clip 裁剪。
+      editStyleInfo: getCellLatestInfo(table, cellRange?.start.col ?? col, cellRange?.start.row ?? row, cellRange),
       forComputation: true
     };
     if (customLayout === 'react-custom-layout') {
