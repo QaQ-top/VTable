@@ -279,7 +279,9 @@ export function createCellContent(
             fontStyle: 'italic',
             heightLimit: -1,
             autoWrapText: false,
-            lineClamp: undefined
+            lineClamp: undefined,
+            ellipsis: true,
+            pickable: true,
           },
           name: 'text-new',
           textBaseline: 'top'
@@ -292,7 +294,9 @@ export function createCellContent(
           whiteSpace: 'no-wrap',
           heightLimit: -1,
           autoWrapText: false,
-          lineClamp: undefined
+          lineClamp: undefined,
+          ellipsis: true,
+          pickable: true
         };
         const oldLineText = buildTextMark({
           cellTheme,

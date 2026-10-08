@@ -84,9 +84,10 @@ export function generateTooltip<Row extends WholeRow>(
     tableInstance.on('mousemove_cell', (args) => {
       const target = args.target as unknown as IGraphic | IText;
       const textTarget = (isNil(target.cliped) ? target.firstChild : target) as IText | null;
-      if ((textTarget && !data.move.has(textTarget)) || textTarget !== data.current) {
-        const { col, row } = args;
-        if (row >= 1 && textTarget?.cliped) {
+      const { col, row } = args;
+      if (row >= 1 && textTarget?.cliped) {
+        // 切到新的截断 VText 才更新内容；同 cell 内切到非截断行/非 VText 走 else 关掉
+        if (!data.move.has(textTarget) || textTarget !== data.current) {
           data.current = textTarget;
           data.move.add(textTarget);
           const value = textTarget.attribute.text || tableInstance.getCellValue(col, row);
@@ -107,6 +108,9 @@ export function generateTooltip<Row extends WholeRow>(
               });
           }
         }
+      } else if (data.current) {
+        closeCustomTooltip();
+        data.current = null;
       }
     }),
     tableInstance.on('mouseleave_cell', () => {
