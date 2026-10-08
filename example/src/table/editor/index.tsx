@@ -22,9 +22,11 @@ const EditorFormTemplate = <T extends React.FC>({
     ref.current?.focus?.();
     closeCustomTooltip();
   }, []);
+  // antd Input/InputNumber 默认 32px 高 + 圆角；铺满容器且改为直角，调用方可用 style 覆盖
+  const style = { width: '100%', height: '100%', borderRadius: 0, ...props.style };
   // antd theme/locale 由 OnChainVTable 的 createPortal 自动从上层 ConfigProvider 拿，
   // 这里不再手动包 <ConfigProvider>
-  return <Component {...props} ref={ref} />;
+  return <Component {...props} style={style} ref={ref} />;
 };
 
 const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: ReactNode }> = ({ verify, children }) => {
@@ -468,8 +470,8 @@ function getPositionStyles(rect: VTableEditors.RectProps) {
   return `
   top: ${rect.top}px;
   left: ${rect.left}px;
-  width: ${rect.width}px;
-  height: ${rect.height}px;
+  width: ${rect.width - 1}px;
+  height: ${rect.height - 1}px;
   `;
 }
 
