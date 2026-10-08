@@ -980,10 +980,11 @@ export function updateCellContentWidth(
     }
   });
 
+  // 只 update 已有 strikethrough；新建由 createCellContent 负责。否则普通 cell 也会被误加 Line（collapse 列宽重算触发）。
   const editStyleTextName =
     cellGroup.getChildByName('text-old') ? 'text-old' : cellGroup.getChildByName('text') ? 'text' : null;
   const editStyleText = editStyleTextName ? (cellGroup.getChildByName(editStyleTextName) as Text | undefined) : undefined;
-  if (editStyleText) {
+  if (editStyleText && cellGroup.getChildByName('strikethrough')) {
     updateEditStyleStrikethrough(
       cellGroup,
       editStyleText,
