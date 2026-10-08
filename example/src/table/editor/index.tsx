@@ -1,6 +1,6 @@
 import * as VTable from '@visactor/vtable';
 import * as VTableEditors from '@visactor/vtable-editors';
-import { ConfigProvider, InputNumber, Input, Tooltip, InputProps, InputNumberProps, ConfigProviderProps } from 'antd';
+import { InputNumber, Input, Tooltip, InputProps, InputNumberProps } from 'antd';
 import Validator, { Rule } from 'async-validator';
 import Styles from './index.module.less';
 import React, { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,36 +11,20 @@ import { closeCustomTooltip } from '../feature/tooltip';
 import type { CellAddress } from '@visactor/vtable/es/ts-types';
 import { VTableFeatureUtils } from '../feature';
 import { WholeRow } from '../feature/types';
-import { createRoot } from 'react-dom/client';
 
 const EditorFormTemplate = <T extends React.FC>({
   component: Component,
-  attribute,
-  configProviderProps
-}: Parameters<
-  React.FC<{ component: T; attribute: Omit<Parameters<T>[0], 'ref'>; configProviderProps?: ConfigProviderProps }>
->[0]) => {
+  attribute
+}: Parameters<React.FC<{ component: T; attribute: Omit<Parameters<T>[0], 'ref'> }>>[0]) => {
   const ref = useRef<{ focus?: () => void }>(null);
   const props = attribute as any;
   useEffect(() => {
     ref.current?.focus?.();
     closeCustomTooltip();
   }, []);
-  return (
-    <ConfigProvider
-      {...configProviderProps}
-      theme={{
-        ...configProviderProps?.theme,
-        token: {
-          ...configProviderProps?.theme?.token,
-          // 固定样式
-          borderRadius: 0
-        }
-      }}
-    >
-      <Component {...props} ref={ref} />
-    </ConfigProvider>
-  );
+  // antd theme/locale 由 OnChainVTable 的 createPortal 自动从上层 ConfigProvider 拿，
+  // 这里不再手动包 <ConfigProvider>
+  return <Component {...props} ref={ref} />;
 };
 
 const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: ReactNode }> = ({ verify, children }) => {
@@ -140,15 +124,14 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
         [this.type]: options?.rule || []
       })
     };
-    let editorRoot = createRoot(this.element);
+    // 把 React 内容挂到 OnChainVTable 树里（createPortal 到 this.element），
+    // antd ConfigProvider 上下文自动从 OnChainVTable 流下
     this.root = {
       render: (children?: React.ReactNode) => {
-        this.root.unmount();
-        editorRoot = createRoot(this.element);
-        editorRoot.render(children);
+        this.tableInstance.setPortalContent?.(this.element, children ?? null);
       },
       unmount: () => {
-        editorRoot.unmount();
+        this.tableInstance.setPortalContent?.(this.element, null);
       }
     };
   }
@@ -391,7 +374,6 @@ class InputEditor<Row extends WholeRow> extends Editor<InputProps, Row, string> 
     return (
       <EditorFormTemplate
         component={Input}
-        configProviderProps={this.tableInstance.configProviderProps}
         attribute={{
           ...this.getDefaultConfig,
           onChange: (...params) => {
@@ -417,7 +399,6 @@ class NumberEditor<Row extends WholeRow> extends Editor<InputNumberProps<number>
     return (
       <EditorFormTemplate
         component={InputNumber<number>}
-        configProviderProps={this.tableInstance.configProviderProps}
         attribute={{
           ...this.getDefaultConfig,
           onChange: value => {
@@ -456,7 +437,6 @@ class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
     return (
       <EditorFormTemplate
         component={this.component}
-        configProviderProps={this.tableInstance.configProviderProps}
         attribute={
           {
             ...this.options?.props,

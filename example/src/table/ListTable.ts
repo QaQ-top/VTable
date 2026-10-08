@@ -9,15 +9,17 @@ import { CustomEvent, CustomEventName, OnChainVTableProps } from './types';
 import { VTableFeatureUtils } from './feature';
 import type { CustomEditor, Editor } from './editor';
 import { WholeRow } from './feature/types';
-import { ConfigProviderProps } from 'antd';
+import type { ReactNode } from 'react';
+
 
 type Options<Row extends WholeRow> = ListTableConstructorOptions &
-  Pick<OnChainVTableProps<Row>, 'rowKey' | 'namespace' | 'extra' | 'configProviderProps' | 'cellStyles'>;
+  Pick<OnChainVTableProps<Row>, 'rowKey' | 'namespace' | 'extra' | 'cellStyles'>;
 
 export class ListTable<Row extends WholeRow> extends BasicsListTable {
   readonly rowKey: string;
   readonly namespace: string;
-  readonly configProviderProps?: ConfigProviderProps;
+  /** OnChainVTable 提供的 content setter；editor/tooltip 调它把 ReactNode 塞进 OnChainVTable 的 React 树触发 createPortal */
+  setPortalContent?: (target: HTMLElement | null, content: ReactNode | null) => void;
 
   get correctOptions() {
     return this.options as Options<Row>;
@@ -39,7 +41,6 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     super(container, options);
     this.rowKey = typeof options.rowKey == 'function' ? options.rowKey() : options.rowKey;
     this.namespace = typeof options.namespace == 'function' ? options.namespace() : options.namespace!;
-    this.configProviderProps = options.configProviderProps;
     paste(this);
   }
 

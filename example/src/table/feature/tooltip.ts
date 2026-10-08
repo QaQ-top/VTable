@@ -9,25 +9,15 @@ import Styles from './index.module.less';
 import React from 'react';
 import { VTableTooltip } from '@/component';
 import { VTableTooltipOptions, WholeRow } from './types';
-import { createRoot } from 'react-dom/client';
+
+// 跨 OnChainVTable 实例共享同一个 tooltip div；customTooltip 任何时刻只会被一个实例持有，
+// show 时记下清空函数，closeCustomTooltip 调用它把 React 内容清掉
+let activeClearTooltip: ((target: HTMLElement) => void) | null = null;
 
 const getGlobalToolTip = generateCacheFn(() => {
   const customTooltip = document.createElement('div');
-  let tooltipRoot = createRoot(customTooltip);
   customTooltip.classList.add(Styles.custom_tooltip);
-  return {
-    customTooltip,
-    tooltipRoot: {
-      render: (children?: React.ReactNode) => {
-        tooltipRoot.unmount();
-        tooltipRoot = createRoot(customTooltip);
-        tooltipRoot.render(children);
-      },
-      unmount: () => {
-        tooltipRoot.unmount();
-      },
-    },
-  };
+  return { customTooltip };
 });
 
 function showCustomTooltip<Row extends WholeRow>({
@@ -42,7 +32,7 @@ function showCustomTooltip<Row extends WholeRow>({
   mousemoveInfo: TableEventHandlersEventArgumentMap['mousemove_cell'];
 }) {
   const rect = tableInstance.getVisibleCellRangeRelativeRect({ col, row });
-  const { customTooltip, tooltipRoot } = getGlobalToolTip();
+  const { customTooltip } = getGlobalToolTip();
   if (!customTooltip.getAttribute('rendered')) {
     customTooltip.setAttribute('rendered', '1');
     tableInstance.internalProps.element.appendChild(customTooltip);
@@ -54,18 +44,20 @@ function showCustomTooltip<Row extends WholeRow>({
   top:${rect.top}px;
   left:${rect.left}px;
   `;
-  tooltipRoot.render(
-    React.createElement(
-      VTableTooltip,
-      { placement, minWidth: rect.width, options: tooltip, configProviderProps: tableInstance.configProviderProps },
-      content,
-    ),
+  tableInstance.setPortalContent?.(
+    customTooltip,
+    React.createElement(VTableTooltip, { placement, minWidth: rect.width, options: tooltip }, content),
   );
+  activeClearTooltip = target => tableInstance.setPortalContent?.(target, null);
 }
 
 export function closeCustomTooltip() {
-  const { tooltipRoot } = getGlobalToolTip();
-  tooltipRoot.unmount();
+  const { customTooltip } = getGlobalToolTip();
+  if (!customTooltip.isConnected) {
+    return;
+  }
+  activeClearTooltip?.(customTooltip);
+  activeClearTooltip = null;
 }
 
 export function generateTooltip<Row extends WholeRow>(

@@ -5,7 +5,6 @@ import type { ListTable } from './table/ListTable';
 import { VTableColumn } from './table/types';
 import type { OnChainVTableProps } from './table/types';
 import { EditorSymbol } from '@/const';
-import { ConfigProviderProps } from 'antd';
 import Link from './component/link';
 import Cell from './component/cell';
 import useStore from '@/utils/useStore';
@@ -566,9 +565,7 @@ const treeColumns: VTableColumn<TreeRecord>[] = [
   }
 ];
 
-export const ListTableDemo: React.FC<{
-  configProviderProps?: ConfigProviderProps;
-}> = props => {
+export const ListTableDemo: React.FC = () => {
   const [tableInstance, setTableInstance] = useState<ListTable<Record> | null>(null);
   const latestTableInstance = useLatest(tableInstance);
 
@@ -596,7 +593,6 @@ export const ListTableDemo: React.FC<{
   };
 
   const baseProps = {
-    configProviderProps: props.configProviderProps,
     widthMode: 'standard',
     heightMode: 'autoHeight',
     defaultRowHeight: 30,

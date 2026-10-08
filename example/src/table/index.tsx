@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as VTable from '@visactor/vtable';
 import { useStore } from 'onchain-utility/hooks';
 import type { OnChainVTableProps, VTableColumn } from './types';
@@ -59,6 +60,9 @@ export function generateColumns<Row extends WholeRow>({
 
 const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnChainVTableProps<Row>>>) => {
   const renderTableDom = useRef<HTMLDivElement>(null);
+  // key 是 editor/tooltip 自己的 this.element（vtable 定位好的 div），setPortalContent 触发下方
+  // createPortal 把内容挂到对应元素上，antd context 沿 OnChainVTable 树流下
+  const [portalContents, setPortalContents] = useState<Map<HTMLElement, React.ReactNode>>(new Map());
   const [uuid] = useState(generateSecureUUID());
   const { store, setStore } = useStore<TableStore<Row>>(() => ({
     tableInstance: null
@@ -76,6 +80,18 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
       columns: generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles })
     };
     const tableInstance = new ListTable<Row>(renderTableDom.current!, tableOptions);
+    // content=null 时移除 target；target 已经不在 DOM 里也清掉，避免脏数据
+    tableInstance.setPortalContent = (target: HTMLElement | null, content: React.ReactNode | null) => {
+      setPortalContents(prev => {
+        const next = new Map(prev);
+        if (target && content != null && target.isConnected) {
+          next.set(target, content);
+        } else if (target) {
+          next.delete(target);
+        }
+        return next;
+      });
+    };
     props.extra?.onCreated?.({ tableInstance });
     registerAll(tableInstance);
     setStore({
@@ -111,11 +127,16 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
   useIconfontReady(props.iconfont);
 
   return (
-    <div
-      ref={renderTableDom}
-      className={`v-table-box ${props.className || ''}`}
-      style={{ ...{ height: '100%', width: '100%', position: 'relative' }, ...props.style }}
-    />
+    <>
+      <div
+        ref={renderTableDom}
+        className={`v-table-box ${props.className || ''}`}
+        style={{ ...{ height: '100%', width: '100%', position: 'relative' }, ...props.style }}
+      />
+      {Array.from(portalContents.entries()).map(([target, content]) =>
+        target && target.isConnected ? createPortal(content, target) : null
+      )}
+    </>
   );
 };
 

@@ -29,7 +29,6 @@ import { ListTable } from './ListTable';
 import { ITextStyleOption } from '@visactor/vtable/es/ts-types';
 import { VTableTooltipOptions, WholeRow } from './feature/types';
 import { CSSProperties } from 'react';
-import { ConfigProviderProps } from 'antd';
 
 /** 包装组件通用 props：标准 DOM/React 属性 */
 interface BaseComponentProps<T = any> {
@@ -98,8 +97,6 @@ export interface OnChainVTableProps<Row extends WholeRow>
   };
   /** 图标地址，传true时默认: /font/iconfont.js */
   iconfont?: string | boolean;
-  /** 透传给 antd ConfigProvider，控制内部 Tooltip/Popover 的主题和语言 */
-  configProviderProps?: ConfigProviderProps;
 }
 
 /** VTable 所有原生事件名（mousemove_cell / sort_click / change_cell_value 等） */
