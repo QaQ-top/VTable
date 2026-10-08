@@ -343,6 +343,11 @@ export class VTableFeatureUtils {
     }
   }
 
+  // 把值归一为有限数字；undefined/非数/null / 非数字都退化为 0
+  static coerceNumber(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  }
+
   static getCellInfoStyles(cellInfo: VTable.TYPES.CustomRenderFunctionArg) {
     const table = cellInfo.table as ListTable<any>;
     return table.correctOptions.cellStyles;
@@ -361,11 +366,9 @@ export class VTableFeatureUtils {
       fontWeight: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.fontWeight, cellInfo),
       fontVariant: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.fontVariant, cellInfo),
       fontStyle: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.fontStyle, cellInfo),
-      underline: Number(cellStyles?.underline),
+      underline: VTableFeatureUtils.coerceNumber(VTableFeatureUtils.getSuspectedFnValue(cellStyles?.underline, cellInfo)),
       underlineDash: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.underlineDash, cellInfo),
-      lineThrough: Number(cellStyles?.lineThrough),
-      //@ts-ignore
-      boundsPadding: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.padding, cellInfo),
+      lineThrough: VTableFeatureUtils.coerceNumber(VTableFeatureUtils.getSuspectedFnValue(cellStyles?.lineThrough, cellInfo))
     };
   }
 

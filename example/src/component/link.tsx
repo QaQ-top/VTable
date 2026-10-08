@@ -11,6 +11,9 @@ export default function Link<Row extends WholeRow>({
   attribute: { cellInfo: CellInfo<Row>['cellInfo'] };
 }): any {
   const cellStyles = VTableFeatureUtils.getCellTextStyles(cellInfo);
+  const fill = {
+    current: ''
+  };
   return (
     <EditStyle attribute={{ cellInfo }}>
       <VText
@@ -22,6 +25,7 @@ export default function Link<Row extends WholeRow>({
           textBaseline: 'top',
           ellipsis: true,
           lineHeight: '150%',
+          cursor: 'pointer',
           disableAutoClipedPoptip: true
         }}
         onClick={e => {
@@ -36,13 +40,17 @@ export default function Link<Row extends WholeRow>({
           currentTarget.stage?.renderNextFrame();
         }}
         onMouseEnter={({ currentTarget }) => {
+          fill.current = currentTarget.attribute.fill;
           currentTarget.setAttribute('underline', 1);
+          currentTarget.setAttribute('fill', '#0568b9');
           currentTarget.stage?.renderNextFrame();
         }}
         onMouseLeave={function (params) {
           const { currentTarget } = params;
+          currentTarget.setAttribute('fill', fill.current);
           currentTarget.setAttribute('underline', 0);
           currentTarget.stage?.renderNextFrame();
+          fill.current = '';
         }}
       />
     </EditStyle>

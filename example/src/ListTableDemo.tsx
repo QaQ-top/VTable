@@ -3,6 +3,7 @@ import Icon from './component/icon';
 import OnChainVTable from './table';
 import type { ListTable } from './table/ListTable';
 import { VTableColumn } from './table/types';
+import type { OnChainVTableProps } from './table/types';
 import { EditorSymbol } from '@/const';
 import { ConfigProviderProps } from 'antd';
 import Link from './component/link';
@@ -44,13 +45,13 @@ const records = [
     230517143221041: '6.475',
     latestValue: {
       230517143221032: 'Office Supplies ++++',
-      230517143221027: 'CA-2018-115427',
       altIcons: "front-assistant"
     },
     savedValue: {
       230517143221032: 'Office Supplies ++++',
       230517143221041: 45.3,
-      230517143221024: ''
+      230517143221024: '',
+      230517143221027: 'CA-2018-115427',
     }
   },
   {
@@ -596,19 +597,19 @@ export const ListTableDemo: React.FC<{
 
   const baseProps = {
     configProviderProps: props.configProviderProps,
-    widthMode: 'standard' as const,
+    widthMode: 'standard',
     heightMode: 'autoHeight',
     defaultRowHeight: 30,
     cellStyles: { padding: [0, 5, 0, 5] as number[], fontSize: 12 },
     rowSeriesNumber: {
-      cellType: 'text' as const,
+      cellType: 'text',
       title: '序号',
-      width: 'auto' as const,
+      width: 'auto',
       dragOrder: true,
       headerStyle: { color: 'black' },
       disableColumnResize: true
     },
-    hover: { highlightMode: 'row' as const, disableHeaderHover: true },
+    hover: { highlightMode: 'row', disableHeaderHover: true },
     keyboardOptions: { copySelected: true, pasteValueToCell: true },
     select: { disableHeaderSelect: true },
     theme: {
@@ -631,8 +632,8 @@ export const ListTableDemo: React.FC<{
       dropDownMenuHighlight: [{ field: '230517143221027', menuKey: 'aki' }]
     },
     excelOptions: { fillHandle: true },
-    dragOrder: { dragHeaderMode: 'all' as const, frozenColDragHeaderMode: 'adjustFrozenCount' as const }
-  };
+    dragOrder: { dragHeaderMode: 'all', frozenColDragHeaderMode: 'adjustFrozenCount' }
+  } satisfies Partial<OnChainVTableProps<Record>>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
