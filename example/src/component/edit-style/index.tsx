@@ -20,6 +20,8 @@ type EditStyleTextGraphic = {
   stage?: { dirtyBounds: Bounds; dirty(b: Bounds): void };
   AABBBounds: Bounds;
   globalTransMatrix: Matrix;
+  addUpdateShapeAndBoundsTag?(): void;
+  tryUpdateAABBBounds?(): Bounds;
 };
 
 // 透传组件，把传入的 group 原样返回；不传 children 时外层 children 不会被 append，避免双重渲染
@@ -111,8 +113,10 @@ function renderValue(
   const userAttr = childProps?.attribute ?? {};
   // children.props.attribute 全展开传给 VText，业务组件传的 fill/cursor/underline/... 都生效；
   // EditStyle 自己负责的字段（fontSize/text/x/y 等）后写覆盖用户值。
+  // isDisableListeners（双行删除行）强制 cursor:default，避免业务组件传过来的 pointer 穿透到底层
   const t = graphicCreator.text({
     ...userAttr,
+    ...(isDisableListeners ? { cursor: 'default' as const } : {}),
     fontSize,
     lineHeight,
     fontFamily,
@@ -163,13 +167,18 @@ function renderValue(
       if (!dirty.empty()) stage.dirty(dirty);
     });
   }
-  // 文本宽度先粗估：ASCII fontSize*0.55，CJK fontSize*1.0；后续 VTable 会按真实 AABB 重算
+  // 文本宽度先粗估：ASCII fontSize*0.55，CJK fontSize*1.0
   const textStr = String(value ?? '');
   let approxWidth = 0;
   for (const ch of textStr) {
     approxWidth += ch.charCodeAt(0) > 0x7f ? fontSize * 1.0 : fontSize * 0.55;
   }
-  return { node: t, height: lineHeight, isIcon: false, width: approxWidth };
+  // 强制算 AABB 取真实可见宽度（被 maxLineWidth 截断后到 ... 结束）；
+  // 否则划线会按 approxWidth 一路画到 cell 右边缘，跟源代码里用 AABBBounds.width() 不一致
+  tg.addUpdateShapeAndBoundsTag?.();
+  tg.tryUpdateAABBBounds?.();
+  const realWidth = tg.AABBBounds?.width() > 0 ? tg.AABBBounds.width() : approxWidth;
+  return { node: t, height: lineHeight, isIcon: false, width: realWidth };
 }
 
 type EditStyleProps = {
