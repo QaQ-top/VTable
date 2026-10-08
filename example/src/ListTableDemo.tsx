@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ConfigProvider } from 'antd';
 import Icon from './component/icon';
 import OnChainVTable from './table';
 import type { ListTable } from './table/ListTable';
@@ -27,7 +28,7 @@ const records = [
     latestValue: {
       230517143221027: 'DA-2026-236570',
       230517143221030: 'JM-15581',
-      altIcons: "front-assistant"
+      altIcons: 'front-assistant'
     }
   },
   {
@@ -44,13 +45,13 @@ const records = [
     230517143221041: '6.475',
     latestValue: {
       230517143221032: 'Office Supplies ++++',
-      altIcons: "front-assistant"
+      altIcons: 'front-assistant'
     },
     savedValue: {
       230517143221032: 'Office Supplies ++++',
       230517143221041: 45.3,
       230517143221024: '',
-      230517143221027: 'CA-2018-115427',
+      230517143221027: 'CA-2018-115427'
     }
   },
   {
@@ -300,6 +301,7 @@ const columns: VTableColumn<Record>[] = [
     field: '230517143221027',
     title: 'Order ID',
     width: 'auto',
+    minWidth: 160,
     render: (...params) => {
       return {
         rootContainer: <Link attribute={{ cellInfo: params[1] }} />,
@@ -317,60 +319,71 @@ const columns: VTableColumn<Record>[] = [
     field: '230517143221030',
     title: 'Customer ID',
     width: 'auto',
+    minWidth: 120,
     editor: EditorSymbol.Input
   },
   {
     field: '230517143221032',
     title: 'Product Name',
     width: 'auto',
+    minWidth: 180,
     editor: EditorSymbol.Input
   },
   {
     field: '230517143221023',
     title: 'Category',
     width: 'auto',
+    minWidth: 100,
     editor: EditorSymbol.Input
   },
   {
     field: '230517143221034',
     title: 'Sub-Category',
-    width: 'auto'
+    width: 'auto',
+    minWidth: 100
   },
   {
     field: '230517143221037',
     title: 'Region',
-    width: 'auto'
+    width: 'auto',
+    minWidth: 80
   },
   {
     field: '230517143221024',
     title: 'City',
-    width: 'auto'
+    width: 'auto',
+    minWidth: 120
   },
   {
     field: '230517143221029',
     title: 'Order Date',
-    width: 'auto'
+    width: 'auto',
+    minWidth: 100
   },
   {
     field: '230517143221042',
     title: 'Quantity',
     width: 'auto',
+    minWidth: 80,
     editor: EditorSymbol.Number
   },
   {
     field: '230517143221040',
     title: 'Sales',
-    width: 'auto'
+    width: 'auto',
+    minWidth: 100
   },
   {
     field: '230517143221041',
     title: 'Profit',
-    width: 'auto'
+    width: 'auto',
+    minWidth: 100
   },
   {
     field: 'altIcons',
     title: 'Status Icon',
     width: 120,
+    minWidth: 120,
     render: (...[{ VText }, cellInfo]) => {
       const type = cellInfo?.value as string | undefined;
       return {
@@ -593,7 +606,7 @@ export const ListTableDemo: React.FC = () => {
   };
 
   const baseProps = {
-    widthMode: 'standard',
+    widthMode: 'adaptive',
     heightMode: 'autoHeight',
     defaultRowHeight: 30,
     cellStyles: { padding: [0, 5, 0, 5] as number[], fontSize: 12 },
@@ -602,7 +615,7 @@ export const ListTableDemo: React.FC = () => {
       title: '序号',
       width: 'auto',
       dragOrder: true,
-      headerStyle: { color: 'black' },
+      headerStyle: { color: '#666' },
       disableColumnResize: true
     },
     hover: { highlightMode: 'row', disableHeaderHover: true },
@@ -610,7 +623,8 @@ export const ListTableDemo: React.FC = () => {
     select: { disableHeaderSelect: true },
     theme: {
       frameStyle: { borderLineWidth: 0 },
-      defaultStyle: { borderColor: '#7ba9ce' },
+      defaultStyle: { borderColor: '#E4E4E4' },
+      headerStyle: { bgColor: '#ECECEC', fontWeight: 'normal', fontSize: 12, padding: [5, 5, 5, 5], color: '#666' },
       selectionStyle: { cellBorderColor: '#0563b2' }
     },
     tooltip: {
@@ -632,55 +646,57 @@ export const ListTableDemo: React.FC = () => {
   } satisfies Partial<OnChainVTableProps<Record>>;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Section title="① 基础表格（标准 ListTable）">
-        <OnChainVTable<Record>
-          {...baseProps}
-          rowKey={'id'}
-          columns={store.columns}
-          records={store.records}
-          style={{ height: 480 }}
-          extra={{ onCreated }}
-          iconfont="//at.alicdn.com/t/c/font_3188056_7mgyuy2v9j9.js"
-          editStyle={{
-            latest: 'latestValue',
-            saved: 'savedValue'
-          }}
-        />
-        )
-      </Section>
+    <ConfigProvider theme={{ token: { colorPrimary: '#0563b2' } }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Section title="① 基础表格（标准 ListTable）">
+          <OnChainVTable<Record>
+            {...baseProps}
+            rowKey={'id'}
+            columns={store.columns}
+            records={store.records}
+            style={{ width: '100%', height: 480 }}
+            extra={{ onCreated }}
+            iconfont="//at.alicdn.com/t/c/font_3188056_7mgyuy2v9j9.js"
+            editStyle={{
+              latest: 'latestValue',
+              saved: 'savedValue'
+            }}
+          />
+          )
+        </Section>
 
-      <Section title="② 分组表（VTable 原生 groupBy）">
-        <OnChainVTable<Record>
-          {...baseProps}
-          rowKey={'id'}
-          columns={store.columns}
-          records={store.records}
-          style={{ height: 480 }}
-          groupConfig={{
-            groupBy: '230517143221023',
-            titleFieldFormat: (record: any) => {
-              const name = record?.vtableMergeName ?? '(empty)';
-              const count = record?.children?.length ?? 0;
-              return `${name}（${count} 条）`;
-            },
-            enableTreeStickCell: true
-          }}
-        />
-        )
-      </Section>
+        <Section title="② 分组表（VTable 原生 groupBy）">
+          <OnChainVTable<Record>
+            {...baseProps}
+            rowKey={'id'}
+            columns={store.columns}
+            records={store.records}
+            style={{ width: '100%', height: 480 }}
+            groupConfig={{
+              groupBy: '230517143221023',
+              titleFieldFormat: (record: any) => {
+                const name = record?.vtableMergeName ?? '(empty)';
+                const count = record?.children?.length ?? 0;
+                return `${name}（${count} 条）`;
+              },
+              enableTreeStickCell: true
+            }}
+          />
+          )
+        </Section>
 
-      <Section title="③ 树结构表（column.tree + records.children）">
-        <OnChainVTable<TreeRecord>
-          {...baseProps}
-          rowKey={'id'}
-          columns={treeColumns}
-          records={treeRecords}
-          style={{ height: 480 }}
-        />
-        )
-      </Section>
-    </div>
+        <Section title="③ 树结构表（column.tree + records.children）">
+          <OnChainVTable<TreeRecord>
+            {...baseProps}
+            rowKey={'id'}
+            columns={treeColumns}
+            records={treeRecords}
+            style={{ width: '100%', height: 480 }}
+          />
+          )
+        </Section>
+      </div>
+    </ConfigProvider>
   );
 };
 
