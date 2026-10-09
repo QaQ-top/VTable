@@ -360,7 +360,8 @@ const columns: VTableColumn<Record>[] = [
     field: '230517143221029',
     title: 'Order Date',
     width: 'auto',
-    minWidth: 100
+    minWidth: 100,
+    editor: EditorSymbol.DatePicker
   },
   {
     field: '230517143221042',
