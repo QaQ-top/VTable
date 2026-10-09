@@ -6,6 +6,7 @@ import Cell from '../cell';
 import Icon from '../icon';
 import { ICON_DEFAULT_COLOR, ICON_DEFAULT_SIZE } from '@/const';
 import { DEFAULT_DECORATION_COLOR, LATEST_TEXT_LINE_GAP } from '@visactor/vtable';
+import { SelectProps } from 'antd';
 
 // vrender IGraphic 上没声明但 EditStyle 内部需要的字段；用一个窄接口包一层，
 // 避免在 hook 里反复 `as any`。
@@ -28,7 +29,6 @@ type EditStyleTextGraphic = {
 function EditStyleOnly(props: { attribute: { group: any }; children?: any }): any {
   return props.attribute.group;
 }
-
 
 // 从 children.props.attribute 抠出 size/color/hoverColor/activeColor；识别 children.type === Icon
 function pickUserIconProps(children: any): { props: Record<string, any>; isIcon: boolean } {
@@ -67,8 +67,13 @@ function renderValue(
   themeText: Record<string, any>,
   maxLineWidth: number,
   isDisableListeners: boolean = false,
-  children?: any
+  children?: any,
+  options?: SelectProps['options']
 ): { node: any; height: number; isIcon: boolean; width: number } {
+  if (options) {
+    const matched = options.find(o => o.value === value);
+    if (matched) value = matched.label;
+  }
   if (isIcon) {
     const size = userIconProps.size ?? ICON_DEFAULT_SIZE;
     const color = userIconProps.color ?? ICON_DEFAULT_COLOR;
@@ -182,7 +187,10 @@ function renderValue(
 }
 
 type EditStyleProps = {
-  attribute: { cellInfo?: VTable.TYPES.CustomRenderFunctionArg } & Record<string, any>;
+  attribute: { cellInfo?: VTable.TYPES.CustomRenderFunctionArg; options?: SelectProps['options'] } & Record<
+    string,
+    any
+  >;
   children?: any;
 };
 
@@ -202,7 +210,7 @@ export function computeExpectedHeight(
   const lineHeight: number = cellStyle.lineHeight ?? themeText.lineHeight ?? fontSize;
   const padding: number[] = cellStyle.padding ?? themeText.padding;
 
-  const rowH = (isIcon ? userIconProps.size ?? ICON_DEFAULT_SIZE : lineHeight);
+  const rowH = isIcon ? userIconProps.size ?? ICON_DEFAULT_SIZE : lineHeight;
   if (info.lineCount === 2) {
     return rowH * 2 + LATEST_TEXT_LINE_GAP + padding[0] + padding[2];
   }
@@ -239,6 +247,7 @@ export function EditStyle({ attribute, children }: EditStyleProps): any {
   const stroke = decorationColor ?? DEFAULT_DECORATION_COLOR;
   const cellWidth = cellInfo.rect?.width ?? 0;
   const cellHeight = cellInfo.rect?.height ?? 0;
+  const options = attribute?.options;
 
   const cellStyle: Record<string, any> = (cellInfo as any)?.table?._getCellStyle?.(cellInfo.col, cellInfo.row) ?? {};
   const themeText: Record<string, any> = (cellInfo as any)?.table?.theme?.text ?? {};
@@ -258,7 +267,19 @@ export function EditStyle({ attribute, children }: EditStyleProps): any {
 
   if (lineCount === 1 && !isDeletion) {
     const textY = Math.max(0, (cellHeight - lineHeight) / 2);
-    const r = renderValue(latestValue, textX, textY, userIconProps, childrenIsIcon, cellStyle, themeText, maxLineWidth, false, children);
+    const r = renderValue(
+      latestValue,
+      textX,
+      textY,
+      userIconProps,
+      childrenIsIcon,
+      cellStyle,
+      themeText,
+      maxLineWidth,
+      false,
+      children,
+      options
+    );
     r.node.name = 'text-new';
     if (!r.isIcon) {
       if (primaryColor) r.node.setAttribute('fill', primaryColor);
@@ -268,7 +289,19 @@ export function EditStyle({ attribute, children }: EditStyleProps): any {
   } else if (lineCount === 1 && isDeletion) {
     const textY = Math.max(0, (cellHeight - lineHeight) / 2);
     // 单行删除 = 撤销锚点，保留 children 的 cursor / 事件
-    const r = renderValue(compareValue, textX, textY, userIconProps, childrenIsIcon, cellStyle, themeText, maxLineWidth, false, children);
+    const r = renderValue(
+      compareValue,
+      textX,
+      textY,
+      userIconProps,
+      childrenIsIcon,
+      cellStyle,
+      themeText,
+      maxLineWidth,
+      false,
+      children,
+      options
+    );
     r.node.name = 'text-old';
     group.appendChild(r.node);
     const lineY = textY + r.height / 2;
@@ -286,7 +319,19 @@ export function EditStyle({ attribute, children }: EditStyleProps): any {
     const compareY = startY + firstLineHeight + LATEST_TEXT_LINE_GAP;
     const lineY = compareY + secondLineHeight / 2;
 
-    const latestR = renderValue(latestValue, textX, startY, userIconProps, childrenIsIcon, cellStyle, themeText, maxLineWidth, false, children);
+    const latestR = renderValue(
+      latestValue,
+      textX,
+      startY,
+      userIconProps,
+      childrenIsIcon,
+      cellStyle,
+      themeText,
+      maxLineWidth,
+      false,
+      children,
+      options
+    );
     latestR.node.name = 'text-new';
     if (!latestR.isIcon) {
       if (primaryColor) latestR.node.setAttribute('fill', primaryColor);
@@ -294,7 +339,19 @@ export function EditStyle({ attribute, children }: EditStyleProps): any {
     }
     group.appendChild(latestR.node);
 
-    const compareR = renderValue(compareValue, textX, compareY, userIconProps, childrenIsIcon, cellStyle, themeText, maxLineWidth, true, children);
+    const compareR = renderValue(
+      compareValue,
+      textX,
+      compareY,
+      userIconProps,
+      childrenIsIcon,
+      cellStyle,
+      themeText,
+      maxLineWidth,
+      true,
+      children,
+      options
+    );
     compareR.node.name = 'text-old';
     group.appendChild(compareR.node);
 
