@@ -1,7 +1,7 @@
 import * as VTable from '@visactor/vtable';
 import * as VTableEditors from '@visactor/vtable-editors';
-import { InputNumber, Input, Tooltip, InputProps, InputNumberProps } from 'antd';
-import Validator, { Rule } from 'async-validator';
+import { InputNumber, Input, Tooltip, InputProps, InputNumberProps, SelectProps, Select } from 'antd';
+import Validator, { Rule, RuleItem } from 'async-validator';
 import Styles from './index.module.less';
 import React, { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ListTable } from '../ListTable';
@@ -76,7 +76,8 @@ type RewriteOnChange<E extends Editor<any, any>, P extends Record<string, any>> 
 
 interface EditorOptions<E extends Editor<any, any>, P extends Record<string, any>> {
   attr?: Partial<BasicsAttribute>;
-  rule?: Rule;
+  rules?: RuleItem[];
+  required?: boolean;
   props?: RewriteOnChange<E, P>;
   onDisabled?: (param: { editor: E } & CellAddress) => boolean | Promise<boolean>;
 }
@@ -119,11 +120,15 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     this.element.setAttribute(this.sign, `${this.type}/${this.tableInstance.namespace}`);
     this.element.style.cssText = this.baseStyle;
     this.element.classList.add(Styles.editor);
+    const rules = options?.rules || [];
+    if (options.required) {
+      rules.push({ required: true, message: '单元格不能为空' });
+    }
     this.verify = {
       setTip() {},
       close() {},
       validator: new Validator({
-        [this.type]: options?.rule || []
+        [this.type]: options?.rules || []
       })
     };
     // 把 React 内容挂到 OnChainVTable 树里（createPortal 到 this.element），
@@ -394,13 +399,33 @@ class NumberEditor<Row extends WholeRow> extends Editor<InputNumberProps<number>
   constructor(tableInstance: ListTable<Row>, options?: NumberEditor<Row>['options']) {
     super(tableInstance, {
       ...options,
-      rule: options.rule ? [...[options.rule].flat(1), { type: 'number', message: '请输入数值' }] : undefined
+      rules: options.rules ? [...options.rules, { type: 'number', message: '请输入数值' }] : undefined
     });
   }
   override get template() {
     return (
       <EditorFormTemplate
         component={InputNumber<number>}
+        attribute={{
+          ...this.getDefaultConfig,
+          onChange: value => {
+            this.changeValue({ value, params: [value] });
+          }
+        }}
+      />
+    );
+  }
+}
+
+class SelectEditor<Row extends WholeRow> extends Editor<SelectProps<number>, Row, number> {
+  static Name = 'Select';
+  constructor(tableInstance: ListTable<Row>, options?: SelectEditor<Row>['options']) {
+    super(tableInstance, options);
+  }
+  override get template() {
+    return (
+      <EditorFormTemplate
+        component={Select<number>}
         attribute={{
           ...this.getDefaultConfig,
           onChange: value => {
@@ -457,7 +482,7 @@ function registerAll<Row extends WholeRow>(tableInstance: ListTable<Row>) {
     VTable.register.editor(
       `${Editor.Name}/${tableInstance.namespace}`,
       new Editor(tableInstance, {
-        rule: [{ required: true, message: '属性不能为空' }],
+        required: true,
         onDisabled() {
           return false;
         }
@@ -517,4 +542,4 @@ function monitorPositionChange<Row extends WholeRow>({
   });
 }
 
-export { registerAll, Editor, InputEditor, NumberEditor, CustomEditor };
+export { registerAll, Editor, InputEditor, NumberEditor, SelectEditor, CustomEditor };

@@ -1,6 +1,7 @@
 enum EditorSymbol {
   Input = 'Input',
   Number = 'Number',
+  Select = 'Select',
 }
 
 /** 右键菜单 menuKey */

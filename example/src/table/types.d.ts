@@ -26,7 +26,7 @@ import {
   IGraphicAttribute
 } from '@visactor/vtable/es/vrender';
 import { ListTable } from './ListTable';
-import { ITextStyleOption } from '@visactor/vtable/es/ts-types';
+import { BaseCellInfo, ITextStyleOption } from '@visactor/vtable/es/ts-types';
 import { VTableTooltipOptions, WholeRow } from './feature/types';
 import { CSSProperties } from 'react';
 
@@ -47,6 +47,7 @@ export interface TableStore<Row extends WholeRow> {
 /** 列定义：render 接收 VTable namespace + 16 个图形构造器，输出 ICustomLayoutObj */
 export type VTableColumn<Row extends WholeRow> = {
   field: string | number;
+  editor?: string | IEditor | ((args: BaseCellInfo & { table: ListTable<Row> }) => string | IEditor);
   render?: (
     vTable: Omit<
       typeof VTable,
@@ -68,9 +69,9 @@ export type VTableColumn<Row extends WholeRow> = {
       | 'VRichText'
     > &
       HasEventComponent<Row>,
-    cellInfo: VTable.TYPES.CustomRenderFunctionArg
+    cellInfo: VTable.TYPES.CustomRenderFunctionArg<ListTable<Row>>
   ) => VTable.TYPES.ICustomLayoutObj;
-} & Omit<ColumnsDefine[0], 'customLayout' | 'field'>;
+} & Omit<ColumnsDefine[0], 'customLayout' | 'field' | 'editor'>;
 
 /**
  * OnChainVTable 顶层 props。在 VTable 原生 options 基础上：
