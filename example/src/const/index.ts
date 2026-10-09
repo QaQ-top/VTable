@@ -2,6 +2,7 @@ enum EditorSymbol {
   Input = 'Input',
   Number = 'Number',
   Select = 'Select',
+  DatePicker = 'DatePicker',
 }
 
 /** 右键菜单 menuKey */

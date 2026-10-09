@@ -1,6 +1,8 @@
 import * as VTable from '@visactor/vtable';
 import * as VTableEditors from '@visactor/vtable-editors';
-import { InputNumber, Input, Tooltip, InputProps, InputNumberProps, SelectProps, Select } from 'antd';
+import { InputNumber, Input, Tooltip, InputProps, InputNumberProps, SelectProps, Select, DatePicker, DatePickerProps } from 'antd';
+import type { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import Validator, { Rule, RuleItem } from 'async-validator';
 import Styles from './index.module.less';
 import React, { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -86,8 +88,8 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
   private type: string;
   dataValue: any;
   value: any;
-  private editing = false;
-  private focusing = false;
+  protected editing = false;
+  protected focusing = false;
   readonly element: HTMLDivElement = document.createElement('div');
   readonly sign = 'custom-editor';
   readonly baseStyle = `
@@ -437,6 +439,43 @@ class SelectEditor<Row extends WholeRow> extends Editor<SelectProps<number>, Row
   }
 }
 
+class DatePickerEditor<Row extends WholeRow> extends Editor<DatePickerProps, Row, string> {
+  static Name = 'DatePicker';
+  constructor(tableInstance: ListTable<Row>, options?: DatePickerEditor<Row>['options']) {
+    super(tableInstance, options);
+  }
+  override get getDefaultConfig() {
+    const dayjsValue = this.value ? dayjs(this.value) : null;
+    return {
+      ...super.getDefaultConfig,
+      value: dayjsValue,
+      defaultValue: dayjsValue
+    };
+  }
+  override get template() {
+    return (
+      <EditorFormTemplate
+        component={DatePicker}
+        attribute={{
+          ...this.getDefaultConfig,
+          onChange: (date: Dayjs | null, dateString: string) => {
+            console.log({ date, dateString }, "xxxxxx")
+            this.changeValue({ value: dateString, params: [date, dateString] });
+          },
+          // 弹层打开时 input 失焦、误触 onBlur；延后 endEdit，期间 onChange 触发 setValue 会让 vtable 走正常结束编辑
+          onBlur: (...params: any[]) => {
+            this.focusing = false;
+            (this.options?.props?.onBlur as ((...p: any[]) => void) | undefined)?.(...params);
+            setTimeout(() => {
+              if (this.editing) this.context?.endEdit();
+            }, 200);
+          }
+        }}
+      />
+    );
+  }
+}
+
 class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
   Omit<Parameters<T>[0], 'ref' | 'children'>,
   Row
@@ -478,7 +517,7 @@ class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
 }
 
 function registerAll<Row extends WholeRow>(tableInstance: ListTable<Row>) {
-  [NumberEditor, InputEditor].forEach(Editor => {
+  [NumberEditor, InputEditor, DatePickerEditor].forEach(Editor => {
     VTable.register.editor(
       `${Editor.Name}/${tableInstance.namespace}`,
       new Editor(tableInstance, {
@@ -542,4 +581,4 @@ function monitorPositionChange<Row extends WholeRow>({
   });
 }
 
-export { registerAll, Editor, InputEditor, NumberEditor, SelectEditor, CustomEditor };
+export { registerAll, Editor, InputEditor, NumberEditor, SelectEditor, DatePickerEditor, CustomEditor };
