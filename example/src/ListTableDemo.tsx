@@ -11,6 +11,8 @@ import Cell from './component/cell';
 import useStore from '@/utils/useStore';
 import useLatest from '@/utils/useLatest';
 import { EditStyle } from './component';
+import { SelectEditor } from './table/editor';
+import { VTableFeatureUtils } from './table/feature';
 
 const records = [
   {
@@ -28,7 +30,7 @@ const records = [
     latestValue: {
       230517143221027: 'DA-2026-236570',
       230517143221030: 'JM-15581',
-      altIcons: 'front-assistant'
+      altIcons: '1'
     }
   },
   {
@@ -45,7 +47,7 @@ const records = [
     230517143221041: '6.475',
     latestValue: {
       230517143221032: 'Office Supplies ++++',
-      altIcons: 'front-assistant'
+      altIcons: '1'
     },
     savedValue: {
       230517143221032: 'Office Supplies ++++',
@@ -289,7 +291,7 @@ const records = [
     ...i,
     id: String(idx),
     // 单色 icon-front-frameworkupdate（无 fill，走 opts.fill） / 多色 icon-front-word（蓝底白字蓝字）
-    altIcons: idx % 2 === 0 ? 'front-frameworkupdate' : 'front-word'
+    altIcons: idx % 2 === 0 ? '2' : '3'
   };
 });
 
@@ -384,11 +386,22 @@ const columns: VTableColumn<Record>[] = [
     title: 'Status Icon',
     width: 120,
     minWidth: 120,
-    render: (...[{ VText }, cellInfo]) => {
-      const type = cellInfo?.value as string | undefined;
+    editor: ({ table }) =>
+      new SelectEditor(table, {
+        props: {
+          options: [
+            { label: 'front-assistant', value: '1' },
+            { label: 'front-frameworkupdate', value: '2' },
+            { label: 'front-word', value: '3' }
+          ]
+        }
+      }),
+    render: (...[, cellInfo]) => {
+      const options = VTableFeatureUtils.getEditorOptions(cellInfo);
+      const type = VTableFeatureUtils.getEditorLabel(options, cellInfo.value);
       return {
         rootContainer: (
-          <EditStyle attribute={{ cellInfo }}>
+          <EditStyle attribute={{ cellInfo, options }}>
             <Icon
               attribute={{
                 type,
