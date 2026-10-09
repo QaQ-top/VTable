@@ -1,23 +1,26 @@
 import type * as VTable from '@visactor/vtable';
 import type { ListTable } from '../ListTable';
-import type { BaseTableAPI } from '@visactor/vtable/es/ts-types/base-table';
 import type { CellAddress, ColumnsDefine } from '@visactor/vtable/es/ts-types';
-import { computeColWidth } from '@visactor/vtable/es/scenegraph/layout/compute-col-width';
-import { computeRowHeight } from '@visactor/vtable/es/scenegraph/layout/compute-row-height';
-import { RightClickMenuKey } from '@/const';
-import { isEmpty, isNil } from 'lodash';
+import { isNil } from 'lodash';
 import { WholeRow } from './types';
 import { IGraphicAttribute, IGroupAttribute, ITextAttribute } from '@visactor/vtable/es/vrender';
+import { SelectProps } from 'antd';
+import { SelectEditor } from '../editor';
+
+/** getEditorOptions 按 table+field 维度缓存：同 table 同 field 第二次起直接返回、不再触发 getEditor；WeakMap 在 table GC 时自动释放 */
+const editorOptionsCache = new WeakMap<object, Map<string, SelectProps['options']>>();
 
 export class VTableFeatureUtils {
+  /** 值非 null 且非 undefined */
   static isValid(value: any) {
     return value !== null && value !== undefined;
   }
 
+  /** 取选中单元格的值矩阵；可按 filter 过滤；不传 selectCells 时取当前选中区 */
   static getSelectedCellValue<Row extends WholeRow>({
     tableInstance,
     selectCells,
-    filter,
+    filter
   }: {
     tableInstance: ListTable<Row>;
     filter?: (cellInfo: VTable.TYPES.CellInfo) => boolean;
@@ -25,34 +28,34 @@ export class VTableFeatureUtils {
   }) {
     selectCells = selectCells || tableInstance.getSelectedCellInfos() || [];
     if (filter) {
-      selectCells = selectCells.map((cellInfos) => cellInfos.filter(filter)).filter((cellInfos) => cellInfos.length);
+      selectCells = selectCells.map(cellInfos => cellInfos.filter(filter)).filter(cellInfos => cellInfos.length);
     }
-    return selectCells.map((cellInfos) =>
-      cellInfos.map((cellInfo) => cellInfo.value),
-    );
+    return selectCells.map(cellInfos => cellInfos.map(cellInfo => cellInfo.value));
   }
 
+  /** 清空选中区所有单元格：通过写入空串触发校验层处理删除逻辑 */
   static deleteSelectRange<Row extends WholeRow>({
     selectCells,
-    tableInstance,
+    tableInstance
   }: {
     tableInstance: ListTable<Row>;
     selectCells?: VTable.TYPES.CellInfo[][];
   }) {
     selectCells = selectCells || tableInstance.getSelectedCellInfos() || [];
-    selectCells.forEach((cellInfos) =>
+    selectCells.forEach(cellInfos =>
       cellInfos.forEach(({ col, row }) => {
         tableInstance.changeCellValidationValue(col, row, '');
-      }),
+      })
     );
     return selectCells;
   }
 
+  /** 判断 (col,row) 是否落在任一选中区内；不传 selectCells 时取当前选中区 */
   static cellIsSelectRange<Row extends WholeRow>({
     tableInstance,
     row,
     col,
-    selectCells,
+    selectCells
   }: {
     selectCells?: VTable.TYPES.CellInfo[][];
     tableInstance: ListTable<Row>;
@@ -60,9 +63,53 @@ export class VTableFeatureUtils {
     row: number;
   }) {
     selectCells = selectCells || tableInstance.getSelectedCellInfos() || [];
-    return selectCells.some((cellInfos) => cellInfos.some((cellInfo) => col === cellInfo.col && row === cellInfo.row));
+    return selectCells.some(cellInfos => cellInfos.some(cellInfo => col === cellInfo.col && row === cellInfo.row));
   }
 
+  /**
+   * 从 cellInfo 拿到当前列的 editor.props.options（仅支持对象形式 editor: { props: { options: [...] } }）。
+   * 字符串（'Select'）和函数（({ table }) => new Editor(...)）形式拿不到，返回 undefined。
+   */
+  static getEditorOptions<Row extends WholeRow>({
+    table,
+    col,
+    row
+  }: VTable.TYPES.CustomRenderFunctionArg<ListTable<Row>>): SelectProps['options'] {
+    const field = (table.getBodyColumnDefine(col, row) as { field?: string } | undefined)?.field;
+    let cache = editorOptionsCache.get(table as unknown as object);
+    if (!cache) {
+      cache = new Map();
+      editorOptionsCache.set(table as unknown as object, cache);
+    }
+    if (field && cache.has(field)) {
+      return cache.get(field)!;
+    }
+    const options = (table.getEditor(col, row) as SelectEditor<Row>)?.options?.props?.options || [];
+    if (field) {
+      cache.set(field, options);
+    }
+    return options;
+  }
+
+  /**
+   * 取当前 cell editor 当前选中值对应的 label。
+   * 读 editor.getValue()，在 options 里查 value 匹配项的 label；未匹配返回 undefined
+   */
+  static getEditorLabel<Row extends WholeRow>(
+    params: VTable.TYPES.CustomRenderFunctionArg<ListTable<Row>> | SelectProps['options'],
+    value?: any
+  ): string | undefined {
+    let list = [];
+    if (Array.isArray(params)) {
+      list = params;
+    } else {
+      list = VTableFeatureUtils.getEditorOptions(params);
+      value = params.value;
+    }
+    return list.find(o => o.value === value)?.label?.toString();
+  }
+
+  /** 多份菜单按 menuKey 合并：后传入的覆盖先传入的；show:false 显式隐藏默认项 */
   static mergeMenu(...menusCollection: (VTable.TYPES.MenuListItem[] | undefined)[]) {
     const menuObject: Record<string, (VTable.TYPES.MenuListItem & { show?: false }) | undefined> = {};
     for (const menus of menusCollection) {
@@ -77,146 +124,10 @@ export class VTableFeatureUtils {
         }
       }
     }
-    return Object.values(menuObject).filter((i) => Boolean(i) && i?.show !== false) as VTable.TYPES.MenuListItem[];
+    return Object.values(menuObject).filter(i => Boolean(i) && i?.show !== false) as VTable.TYPES.MenuListItem[];
   }
 
-  static deleteDefaultMenu(keys?: RightClickMenuKey[]) {
-    return (keys || Object.values(RightClickMenuKey)).map((key) => ({
-      menuKey: key,
-      show: false,
-    })) as VTable.TYPES.MenuListItem[];
-  }
-
-  static getPadding({
-    tableApi,
-    row,
-    col,
-    defaultPadding,
-  }: {
-    tableApi: BaseTableAPI;
-    row: number;
-    col: number;
-    defaultPadding?: number[];
-  }) {
-    let pad = tableApi.theme.defaultStyle?.padding;
-    if (row == 0) {
-      pad = tableApi.theme.headerStyle?.padding;
-    } else if (col == 0) {
-      pad = tableApi.theme.rowHeaderStyle?.padding;
-    } else {
-      pad = tableApi.theme.bodyStyle?.padding;
-    }
-
-    if (typeof pad == 'function') {
-      return defaultPadding;
-    } else if (pad instanceof Array) {
-      return pad.map((i) => i ?? 0);
-    } else {
-      return pad;
-    }
-  }
-
-  static getAmendModifyMarkValue({
-    newValue,
-    oldValue,
-    hasModifyMark,
-  }: {
-    hasModifyMark?: boolean;
-    newValue: any;
-    oldValue: any;
-  }) {
-    if (hasModifyMark && (isNil(newValue) || newValue === '')) {
-      return oldValue;
-    }
-    return newValue;
-  }
-
-  static insensitiveChangeValue<Row extends WholeRow>({
-    tableInstance,
-    col,
-    row,
-    value,
-    renderColl = true,
-  }: {
-    tableInstance: ListTable<Row>;
-    col: number;
-    row: number;
-    value: any;
-    renderColl?: boolean;
-  }) {
-    const column = tableInstance.internalProps.layoutMap.getBody(col, row);
-    const recordIndex = tableInstance.getRecordShowIndexByCell(col, row);
-    tableInstance.dataSource.changeFieldValue(
-      value,
-      recordIndex,
-      column.field!,
-      col,
-      row,
-      tableInstance as BaseTableAPI,
-    );
-    if (renderColl) {
-      tableInstance.scenegraph.updateCellContent(col, row);
-      this.autoUpdateCellWidthHeight({ tableInstance, col, row });
-    }
-  }
-
-  static autoUpdateCellWidthHeight<Row extends WholeRow>({
-    tableInstance,
-    col,
-    row,
-  }: {
-    tableInstance: ListTable<Row>;
-    col: number;
-    row: number;
-  }) {
-    if (
-      tableInstance.widthMode === 'adaptive' ||
-      (tableInstance.autoFillWidth && tableInstance.getAllColsWidth() <= tableInstance.tableNoFrameWidth)
-    ) {
-      if (tableInstance.internalProps._widthResizedColMap.size === 0) {
-        tableInstance.scenegraph.recalculateColWidths();
-      }
-    } else if (!tableInstance.internalProps._widthResizedColMap.has(col)) {
-      const oldWidth = tableInstance.getColWidth(col);
-      const newWidth = computeColWidth(col, 0, tableInstance.rowCount - 1, tableInstance as BaseTableAPI, false);
-      if (newWidth !== oldWidth) {
-        tableInstance.scenegraph.updateColWidth(col, newWidth - oldWidth);
-      }
-    }
-    if (
-      tableInstance.heightMode === 'adaptive' ||
-      (tableInstance.autoFillHeight && tableInstance.getAllRowsHeight() <= tableInstance.tableNoFrameHeight)
-    ) {
-      if (tableInstance.internalProps._heightResizedRowMap.size === 0) {
-        tableInstance.scenegraph.recalculateRowHeights();
-      }
-    } else if (tableInstance.isAutoRowHeight() && !tableInstance.internalProps._heightResizedRowMap.has(row)) {
-      const oldHeight = tableInstance.getRowHeight(row);
-      const newHeight = computeRowHeight(row, 0, tableInstance.colCount - 1, tableInstance as BaseTableAPI);
-      tableInstance.scenegraph.updateRowHeight(row, newHeight - oldHeight);
-    }
-  }
-
-  static isEmptyValue(value: any) {
-    return isEmpty(value);
-  }
-
-  static getRowRecordIdx<Row extends WholeRow>(param: { tableInstance: ListTable<Row>; row: number }) {
-    const hasHeader = param.tableInstance.hasHeader;
-    return {
-      hasHeader,
-      recordIdx: param.tableInstance.getRecordShowIndexByCell(0, param.row),
-    };
-  }
-
-  static getColumnIdx<Row extends WholeRow>(param: { tableInstance: ListTable<Row>; col: number }) {
-    const hasNumberColumn = param.tableInstance.hasNumberColumn;
-    return {
-      hasNumberColumn,
-      columnIdx: hasNumberColumn ? param.col - 1 : param.col,
-    };
-  }
-
+  /** colIdx/rowIdx 转 vtable col/row：hasHeader 加 1 行，hasNumberColumn 加 1 列 */
   static getCellAddressByIndex<Row extends WholeRow>(param: {
     tableInstance: ListTable<Row>;
     colIdx: number;
@@ -228,10 +139,11 @@ export class VTableFeatureUtils {
       hasHeader,
       hasNumberColumn,
       col: hasNumberColumn ? param.colIdx + 1 : param.colIdx,
-      row: hasHeader ? param.rowIdx + 1 : param.colIdx,
+      row: hasHeader ? param.rowIdx + 1 : param.colIdx
     };
   }
 
+  /** 汇总冻结布局：左/右冻结列、上/下冻结行 + 各自总宽高，给 editor/tooltip 定位用 */
   static getFrozenLayout<Row extends WholeRow>(param: { tableInstance: ListTable<Row> }) {
     const { tableInstance } = param;
     const leftFixedColumn: (ColumnsDefine[0] | null)[] = [];
@@ -278,17 +190,18 @@ export class VTableFeatureUtils {
       top: fixedHeight,
       left: fixedWidth,
       right: rightFixedWidth,
-      bottom: bottomFixedHeight,
+      bottom: bottomFixedHeight
     };
   }
 
+  /** cover: 边框外侧 rect（用于盖住 cell 边框的 overlay）；inside: 边框内侧 rect（用于 cell 内部内容定位） */
   static getFixCellLayout<Row extends WholeRow>({
     type,
     tableInstance,
     col,
     row,
     rect,
-    borderWidth,
+    borderWidth
   }: {
     tableInstance: ListTable<Row>;
     rect: { top: number; left: number; width: number; height: number };
@@ -300,20 +213,20 @@ export class VTableFeatureUtils {
       borderWidth ? value + borderWidth / 2 - borderWidth : value;
 
     if (borderLineWidth instanceof Array) {
-      const [top, right, bottom, left]: number[] = borderLineWidth.map((i) => (isNil(i) ? 0 : (i as number)));
+      const [top, right, bottom, left]: number[] = borderLineWidth.map(i => (isNil(i) ? 0 : (i as number)));
       if (type == 'cover') {
         return {
           top: Math.ceil(format(rect.top, top)),
           left: Math.ceil(format(rect.left, left)),
           width: rect.width + right,
-          height: rect.height + bottom,
+          height: rect.height + bottom
         };
       } else {
         return {
           top: Math.ceil(rect.top + top / 2),
           left: Math.ceil(rect.left + left / 2),
           width: rect.width - right,
-          height: rect.height - bottom,
+          height: rect.height - bottom
         };
       }
     } else {
@@ -322,19 +235,20 @@ export class VTableFeatureUtils {
           top: Math.ceil(format(rect.top, borderLineWidth)),
           left: Math.ceil(format(rect.left, borderLineWidth)),
           width: rect.width + borderLineWidth,
-          height: rect.height + borderLineWidth,
+          height: rect.height + borderLineWidth
         };
       } else {
         return {
           top: Math.ceil(rect.top + borderLineWidth / 2),
           left: Math.ceil(rect.left + borderLineWidth / 2),
           width: rect.width - borderLineWidth,
-          height: rect.height - borderLineWidth,
+          height: rect.height - borderLineWidth
         };
       }
     }
   }
 
+  /** vtable 部分配置（如 style.padding）允许是值或函数；统一按"是函数就调，否则直接用"处理 */
   static getSuspectedFnValue<T, P>(suspected: T | ((p: P) => T), p: P): T {
     if (typeof suspected == 'function') {
       return (suspected as Function)(p);
@@ -343,18 +257,20 @@ export class VTableFeatureUtils {
     }
   }
 
-  // 把值归一为有限数字；undefined/非数/null / 非数字都退化为 0
+  /** 把值归一为有限数字；undefined/非数/null/非数字都退化为 0 */
   static coerceNumber(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : 0;
   }
 
+  /** 取 cellInfo 对应表格的全局 cellStyles 配置（correctOptions 已被 vtable 合并过的最终配置） */
   static getCellInfoStyles(cellInfo: VTable.TYPES.CustomRenderFunctionArg) {
     const table = cellInfo.table as ListTable<any>;
     return table.correctOptions.cellStyles;
   }
 
+  /** 自定义 render 文本用：合并 cellStyles + 计算 maxLineWidth，函数式字段求值；underline/lineThrough 走 coerceNumber */
   static getCellTextStyles(
-    cellInfo: VTable.TYPES.CustomRenderFunctionArg,
+    cellInfo: VTable.TYPES.CustomRenderFunctionArg
   ): Partial<ITextAttribute & IGraphicAttribute> {
     const cellStyles = VTableFeatureUtils.getCellInfoStyles(cellInfo);
     const padding = VTableFeatureUtils.getSuspectedFnValue(cellStyles?.padding, cellInfo);
@@ -366,14 +282,19 @@ export class VTableFeatureUtils {
       fontWeight: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.fontWeight, cellInfo),
       fontVariant: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.fontVariant, cellInfo),
       fontStyle: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.fontStyle, cellInfo),
-      underline: VTableFeatureUtils.coerceNumber(VTableFeatureUtils.getSuspectedFnValue(cellStyles?.underline, cellInfo)),
+      underline: VTableFeatureUtils.coerceNumber(
+        VTableFeatureUtils.getSuspectedFnValue(cellStyles?.underline, cellInfo)
+      ),
       underlineDash: VTableFeatureUtils.getSuspectedFnValue(cellStyles?.underlineDash, cellInfo),
-      lineThrough: VTableFeatureUtils.coerceNumber(VTableFeatureUtils.getSuspectedFnValue(cellStyles?.lineThrough, cellInfo))
+      lineThrough: VTableFeatureUtils.coerceNumber(
+        VTableFeatureUtils.getSuspectedFnValue(cellStyles?.lineThrough, cellInfo)
+      )
     };
   }
 
+  /** 自定义 render 容器 group 用：合并 cellStyles + maxLineWidth + boundsPadding，boundsPadding 用 padding 数组 */
   static getCellGroupStyles(
-    cellInfo: VTable.TYPES.CustomRenderFunctionArg,
+    cellInfo: VTable.TYPES.CustomRenderFunctionArg
   ): Partial<IGroupAttribute & IGraphicAttribute> {
     const cellStyles = VTableFeatureUtils.getCellInfoStyles(cellInfo);
     const padding = VTableFeatureUtils.getSuspectedFnValue(cellStyles?.padding, cellInfo);
@@ -382,7 +303,7 @@ export class VTableFeatureUtils {
       //@ts-ignore
       maxLineWidth: (cellInfo.rect?.width || 0) - (padding?.[1] || 5) * 2,
       //@ts-ignore
-      boundsPadding: padding,
+      boundsPadding: padding
     } as Partial<IGroupAttribute & IGraphicAttribute>;
   }
 }
