@@ -88,7 +88,8 @@ export default defineConfig(({ mode }) => {
         'cssfontparser',
         'gifuct-js',
         'inversify',
-        'axios'
+        'axios',
+        'dayjs'
       ],
       exclude: [
         '@visactor/vtable-sheet',
