@@ -518,6 +518,8 @@ export interface BaseTableConstructorOptions {
     renderMode?: 'html'; // 目前暂不支持canvas方案
     /** 是否显示缩略文字提示框。 代替原来hover:isShowTooltip配置 暂时需要将renderMode配置为html才能显示，canvas的还未开发*/
     isShowOverflowTextTooltip?: boolean | ((col: number, row: number, table: BaseTableAPI) => boolean);
+    /** Whether VRender automatically shows a PopTip for clipped text in custom layouts and pivot charts. Defaults to true. */
+    enableAutoPoptip?: boolean;
     /** 缩略文字提示框 延迟消失时间 */
     overflowTextTooltipDisappearDelay?: number;
     /** 是否将 tooltip 框限制在画布区域内，默认开启。针对renderMode:"html"有效 */

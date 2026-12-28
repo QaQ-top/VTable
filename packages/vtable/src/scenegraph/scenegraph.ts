@@ -341,7 +341,7 @@ export class Scenegraph {
     if (this.table.isPivotChart() || this.table._hasCustomRenderOrLayout()) {
       // bind for axis label in pivotChart
       this.stage.pluginService.findPluginsByName('poptipForText').forEach(plugin => {
-        plugin.deactivate(this.stage.pluginService);
+        this.stage.pluginService.unRegister(plugin);
       });
     }
 
@@ -563,12 +563,14 @@ export class Scenegraph {
       this.table.internalProps.layoutMap.clearCellRangeMap();
     }
 
-    // bind AutoPoptip
-    if (this.table.isPivotChart() || this.table._hasCustomRenderOrLayout()) {
+    const { pluginService } = this.stage;
+    if (this.table.options.tooltip?.enableAutoPoptip === false) {
+      pluginService.findPluginsByName('poptipForText').forEach(plugin => pluginService.unRegister(plugin));
+    } else if (this.table.isPivotChart() || this.table._hasCustomRenderOrLayout()) {
       // bind for axis label in pivotChart
-      (this.stage.pluginService as any).autoEnablePlugins.getContributions().forEach((p: any) => {
+      (pluginService as any).autoEnablePlugins.getContributions().forEach((p: any) => {
         if (p.name === 'poptipForText') {
-          this.stage.pluginService.register(p);
+          pluginService.register(p);
         }
       });
     }

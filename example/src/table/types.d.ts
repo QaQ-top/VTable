@@ -88,7 +88,7 @@ export interface OnChainVTableProps<Row extends WholeRow>
   records?: Row[];
   /** 实例命名空间；多个 OnChainVTable 共存时用于隔离 */
   namespace?: string | (() => string);
-  /** 自渲染 tooltip：format 走 VTable 原生，template 走自定义 React 容器 */
+  /** 自渲染 tooltip：format 和 template 均使用 Ant Design Tooltip */
   tooltip?: VTableTooltipOptions;
   /** 单元格统一样式，generateColumns 注入到每列 style */
   cellStyles?: ITextStyleOption;

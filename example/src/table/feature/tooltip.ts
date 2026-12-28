@@ -1,8 +1,8 @@
 import type { TableEventHandlersEventArgumentMap } from '@visactor/vtable/es/ts-types';
+import { getTargetCell } from '@visactor/vtable';
 import { type IGraphic, type IText } from '@visactor/vtable/es/vrender';
 import type { ListTable } from '../ListTable';
 import { Placement } from '@/const';
-import { isNil } from 'lodash';
 import { OnChainVTableProps } from '../types';
 import { generateCacheFn } from '@/utils';
 import Styles from './index.module.less';
@@ -33,9 +33,10 @@ function showCustomTooltip<Row extends WholeRow>({
 }) {
   const rect = tableInstance.getVisibleCellRangeRelativeRect({ col, row });
   const { customTooltip } = getGlobalToolTip();
-  if (!customTooltip.getAttribute('rendered')) {
-    customTooltip.setAttribute('rendered', '1');
-    tableInstance.internalProps.element.appendChild(customTooltip);
+  const element = tableInstance.internalProps.element;
+  if (customTooltip.parentElement !== element) {
+    activeClearTooltip?.(customTooltip);
+    element.appendChild(customTooltip);
   }
   const placement = tooltip.referencePosition?.placement || Placement.bottom;
   customTooltip.style.cssText = `
@@ -60,6 +61,23 @@ export function closeCustomTooltip() {
   activeClearTooltip = null;
 }
 
+function getHoveredText({ target, x, y }: TableEventHandlersEventArgumentMap['mousemove_cell']): IText | undefined {
+  const graphic = target as unknown as IGraphic | undefined;
+  if (!graphic) return undefined;
+  if (graphic.type === 'text') return graphic as IText;
+
+  const cell = getTargetCell(graphic);
+  const latest = cell?.getChildByName('text-new', true) as IText | undefined;
+  const previous = cell?.getChildByName('text-old', true) as IText | undefined;
+  if (latest && previous) {
+    if (latest.type === 'text' && latest.globalAABBBounds.contains(x, y)) return latest;
+    if (previous.type === 'text' && previous.globalAABBBounds.contains(x, y)) return previous;
+    return undefined;
+  }
+  const child = graphic.firstChild as IGraphic | undefined;
+  return child?.type === 'text' ? (child as IText) : undefined;
+}
+
 export function generateTooltip<Row extends WholeRow>(
   tableInstance: ListTable<Row>,
   tooltip?: OnChainVTableProps<Row>['tooltip'],
@@ -67,9 +85,10 @@ export function generateTooltip<Row extends WholeRow>(
   if (!tooltip) {
     return () => {};
   }
-  const data = {
-    current: null as IText | null,
-    move: new Set<IText>(),
+  let current: IText | undefined;
+  const close = () => {
+    closeCustomTooltip();
+    current = undefined;
   };
   const getContent = ({ value, col, row }: { value: any; col: number; row: number }) => {
     if (tooltip.template) {
@@ -82,45 +101,25 @@ export function generateTooltip<Row extends WholeRow>(
   };
   const eventIds = [
     tableInstance.on('mousemove_cell', (args) => {
-      const target = args.target as unknown as IGraphic | IText;
-      const textTarget = (isNil(target.cliped) ? target.firstChild : target) as IText | null;
+      const textTarget = getHoveredText(args);
       const { col, row } = args;
       if (row >= 1 && textTarget?.cliped) {
-        // 切到新的截断 VText 才更新内容；同 cell 内切到非截断行/非 VText 走 else 关掉
-        if (!data.move.has(textTarget) || textTarget !== data.current) {
-          data.current = textTarget;
-          data.move.add(textTarget);
-          const value = textTarget.attribute.text || tableInstance.getCellValue(col, row);
+        if (textTarget !== current) {
+          current = textTarget;
+          const value = textTarget.attribute.text ?? tableInstance.getCellValue(col, row);
           const content = getContent({ value, col, row });
-          if (tooltip.template) {
-            content && showCustomTooltip({ tableInstance, tooltip, mousemoveInfo: args, content });
+          if (content) {
+            showCustomTooltip({ tableInstance, tooltip, mousemoveInfo: args, content });
           } else {
-            const rect = tableInstance.getVisibleCellRangeRelativeRect({ col, row });
-            content &&
-              tableInstance.showTooltip(col, row, {
-                ...tooltip,
-                style: {
-                  ...tooltip.style,
-                  arrowMark: false,
-                },
-                content: content as string,
-                referencePosition: { rect, placement: tooltip.referencePosition?.placement || Placement.bottom },
-              });
+            closeCustomTooltip();
           }
         }
-      } else if (data.current) {
-        closeCustomTooltip();
-        data.current = null;
+      } else if (current) {
+        close();
       }
     }),
-    tableInstance.on('mouseleave_cell', () => {
-      closeCustomTooltip();
-      data.move.clear();
-    }),
-    tableInstance.on('click_cell', () => {
-      closeCustomTooltip();
-      data.move.clear();
-    }),
+    tableInstance.on('mouseleave_cell', close),
+    tableInstance.on('click_cell', close),
   ];
 
   return () => {

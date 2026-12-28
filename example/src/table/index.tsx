@@ -71,6 +71,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
   useEffect(() => {
     const tableOptions: ConstructorParameters<typeof ListTable<Row>>[1] = {
       ...omit(props, 'tooltip'),
+      tooltip: { enableAutoPoptip: false, isShowOverflowTextTooltip: false },
       namespace,
       menu: {
         ...props.menu,
