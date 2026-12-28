@@ -686,17 +686,17 @@ export class ListTable extends BaseTable implements ListTableAPI {
     return table.getRawFieldData(field, col, row);
   }
   /** 直接返回 rawRecord 中原始字段值（用于 latest/saved 对比基准） */
-  getCellEditStyleOriginalValue(col: number, row: number): FieldData {
+  override getCellEditStyleOriginalValue(col: number, row: number): FieldData {
     if (col === -1 || row === -1) return null;
     const layoutMap = this.internalProps?.layoutMap;
     if (!layoutMap || layoutMap.isHeader(col, row) || layoutMap.isSeriesNumber(col, row) || layoutMap.isAggregation(col, row)) {
       return null;
     }
     const field = this.getBodyColumnDefine(col, row)?.field;
-    if (!field || Array.isArray(field)) return null;
+    if (field == null) return null;
     const record = this.getCellRawRecord(col, row) as Record<string, any> | undefined;
     if (!record || typeof record !== 'object') return null;
-    return record[field];
+    return getRecordFieldValue(record, field);
   }
   /** 获取当前单元格在body部分的展示索引 即(row / col)-headerLevelCount。注：ListTable特有接口 */
   getRecordShowIndexByCell(col: number, row: number): number {

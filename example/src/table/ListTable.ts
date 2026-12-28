@@ -96,16 +96,13 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     startRow: number,
     values: (string | number)[][],
   ): Promise<[number, number, (string | number)[][]]> {
-    const editorMap = new Map<string, Editor<any, Row>>();
-
     for (let rowIdx = 0; rowIdx < values.length; rowIdx++) {
       const row = startRow + rowIdx;
       const rowValues = values[rowIdx];
       for (let colIdx = 0; colIdx < rowValues.length; colIdx++) {
         const colValue = rowValues[colIdx];
         const col = startCol + colIdx;
-        const key = `${col}${row}`;
-        const editor = editorMap.get(key) || editorMap.set(key, this.getEditor(col, row) as any).get(key);
+        const editor = this.getEditor(col, row) as Editor<any, Row>;
         const isSuccessful = await editor?.customValidation?.({ row, col, value: colValue });
         if (!isSuccessful) {
           values[rowIdx][colIdx] = this.getCellValue(col, row);

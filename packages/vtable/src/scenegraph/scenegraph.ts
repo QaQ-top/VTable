@@ -1552,17 +1552,15 @@ export class Scenegraph {
     skipTableHeightMap?: boolean,
     pendingCornerCustomMergeRanges?: Map<string, CellRange>
   ) {
-    detaY = Math.round(detaY);
-    updateRowHeight(this, row, detaY, skipTableHeightMap, pendingCornerCustomMergeRanges);
-    this.updateContainerHeight(row, detaY);
+    const appliedDelta = updateRowHeight(this, row, Math.round(detaY), skipTableHeightMap, pendingCornerCustomMergeRanges);
+    this.updateContainerHeight(row, appliedDelta);
   }
   updateRowsHeight(rows: number[], detaYs: number[], skipTableHeightMap?: boolean) {
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       if (row >= this.proxy.rowStart && row <= this.proxy.rowEnd) {
-        const detaY = detaYs[i];
-        updateRowHeight(this, row, Math.round(detaY), skipTableHeightMap);
-        this._updateContainerHeight(row, detaY);
+        const appliedDelta = updateRowHeight(this, row, Math.round(detaYs[i]), skipTableHeightMap);
+        this._updateContainerHeight(row, appliedDelta);
       }
     }
     // 更新table/header/border高度

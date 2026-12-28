@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
 import type { IGraphic, IGroup } from '@visactor/vtable/es/vrender';
 import { graphicCreator } from '@visactor/vtable/es/vrender';
@@ -135,7 +135,7 @@ export interface IconProps {
   onHover?: (hovered: boolean) => void;
 }
 
-export default function Icon({ attribute: opts }: { attribute: IconProps }): ReactNode {
+export default function Icon({ attribute: opts }: { attribute: IconProps }): ReactElement | null {
   const type = opts.type;
   const entry = type ? ICON_MAP[type] : undefined;
   const size = opts.size ?? ICON_DEFAULT_SIZE;
@@ -222,5 +222,5 @@ export default function Icon({ attribute: opts }: { attribute: IconProps }): Rea
     fillGroup(entry);
   }
 
-  return group as unknown as ReactNode;
+  return (group as unknown as ReactElement) ?? null;
 }

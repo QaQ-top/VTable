@@ -104,6 +104,7 @@ export function updateRowHeight(
   if (shouldFlushCornerCustomMergeRanges) {
     flushCornerCustomMergeContentUpdates(pendingCornerCustomMergeRanges, scene.table);
   }
+  return appliedDetaY;
 }
 
 /**

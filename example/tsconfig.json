@@ -10,9 +10,10 @@
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "node",
-    "ignoreDeprecations": "6.0",
+    "baseUrl": ".",
     "resolveJsonModule": true,
     "isolatedModules": true,
+    "experimentalDecorators": true,
     "noEmit": true,
     "jsx": "react-jsx",
     "esModuleInterop": true,
@@ -23,6 +24,16 @@
     "noFallthroughCasesInSwitch": true,
     "allowJs": true,
     "paths": {
+      "@src/*": ["../packages/vtable/src/*"],
+      "@vutils-extension": ["../packages/vtable/src/vutil-extension-temp"],
+      "lodash": ["./node_modules/@types/lodash"],
+      "lodash/*": ["./node_modules/@types/lodash/*"],
+      "exceljs": ["./node_modules/exceljs"],
+      "file-saver": ["./node_modules/file-saver"],
+      "gifuct-js": ["./node_modules/gifuct-js"],
+      "eventemitter3": ["./node_modules/eventemitter3"],
+      "@visactor/vchart/*": ["./node_modules/@visactor/vchart/*"],
+      "@visactor/vtable-gantt": ["./node_modules/@visactor/vtable-gantt"],
       "@/*": [
         "./src/*"
       ],
@@ -56,7 +67,8 @@
     }
   },
   "include": [
-    "./src"
+    "./src",
+    "../packages/vtable/src/global.d.ts"
   ],
   "references": [
     {

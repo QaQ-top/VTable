@@ -70,6 +70,51 @@ function buildTextMark({
 export const LATEST_TEXT_LINE_GAP = 4;
 export const DEFAULT_DECORATION_COLOR = '#ff4d4f';
 
+function createEditStyleTexts(
+  cellGroup: Group,
+  cellTheme: IThemeSpec,
+  attribute: Record<string, any>,
+  textBaseline: CanvasTextBaseline,
+  latestInfo: CellLatestInfo,
+  cellHeight: number
+): number {
+  const singleLine = {
+    whiteSpace: 'no-wrap',
+    heightLimit: -1,
+    autoWrapText: false,
+    lineClamp: undefined,
+    ellipsis: true,
+    pickable: latestInfo.lineCount === 2
+  };
+  const primaryStyle = { fill: latestInfo.primaryColor, fontStyle: 'italic' };
+  const text = buildTextMark({
+    cellTheme,
+    attribute,
+    extraAttribute: {
+      ...singleLine,
+      text: String((latestInfo.isDeletion ? latestInfo.compareValue : latestInfo.latestValue) ?? ''),
+      ...(latestInfo.isDeletion ? {} : primaryStyle)
+    },
+    name: latestInfo.lineCount === 2 ? 'text-new' : 'text',
+    textBaseline: latestInfo.lineCount === 2 ? 'top' : textBaseline
+  });
+  cellGroup.appendChild(text);
+  if (latestInfo.lineCount === 1) {
+    return text.AABBBounds.width();
+  }
+
+  const oldText = buildTextMark({
+    cellTheme,
+    attribute,
+    extraAttribute: { ...singleLine, text: String(latestInfo.compareValue ?? '') },
+    name: 'text-old',
+    textBaseline: 'top'
+  });
+  cellGroup.appendChild(oldText);
+  layoutTwoLineLatestTexts(text, oldText, cellHeight, cellTheme.text?.fontSize);
+  return Math.max(text.AABBBounds.width(), oldText.AABBBounds.width());
+}
+
 // 定位 editStyle 两行 text-new/text-old 的 y
 function layoutTwoLineLatestTexts(
   textNew: Text,
@@ -115,11 +160,12 @@ function updateEditStyleStrikethrough(
     }
   }
 
+  const existing = cellGroup.getChildByName('strikethrough');
   if (textWidth <= 0 || !isFinite(textX) || !isFinite(lineY)) {
+    existing?.setAttribute('visible', false);
     return;
   }
 
-  const existing = cellGroup.getChildByName('strikethrough') as any;
   const attrs = {
     x: textX,
     y: lineY,
@@ -129,6 +175,7 @@ function updateEditStyleStrikethrough(
     ],
     stroke: decorationColor,
     lineWidth: 1,
+    visible: true,
     pickable: false
   } as any;
 
@@ -247,72 +294,8 @@ export function createCellContent(
         keepCenterInLine: true
         // _debug_bounds: true
       };
-      if (latestInfo && latestInfo.lineCount === 1) {
-        const singleLineExtra = latestInfo.isDeletion
-          ? {
-              text: String(latestInfo.compareValue ?? textStr ?? '')
-            }
-          : {
-              text: String(latestInfo.latestValue ?? ''),
-              fill: latestInfo.primaryColor,
-              fontStyle: 'italic'
-            };
-        const wrapText = buildTextMark({
-          cellTheme,
-          attribute,
-          extraAttribute: singleLineExtra,
-          name: 'text',
-          textBaseline
-        });
-        cellGroup.appendChild(wrapText);
-
-        contentWidth = wrapText.AABBBounds.width();
-        contentHeight = wrapText.AABBBounds.height();
-      } else if (latestInfo && latestInfo.lineCount === 2) {
-        const newLineText = buildTextMark({
-          cellTheme,
-          attribute,
-          extraAttribute: {
-            text: String(latestInfo.latestValue ?? ''),
-            whiteSpace: 'no-wrap',
-            fill: latestInfo.primaryColor,
-            fontStyle: 'italic',
-            heightLimit: -1,
-            autoWrapText: false,
-            lineClamp: undefined,
-            ellipsis: true,
-            pickable: true,
-          },
-          name: 'text-new',
-          textBaseline: 'top'
-        });
-        cellGroup.appendChild(newLineText);
-
-        // 下行字色走 cellTheme.text.fill，划线由 updateEditStyleStrikethrough 加 Line
-        const oldLineExtra: Record<string, any> = {
-          text: String(latestInfo.compareValue ?? ''),
-          whiteSpace: 'no-wrap',
-          heightLimit: -1,
-          autoWrapText: false,
-          lineClamp: undefined,
-          ellipsis: true,
-          pickable: true
-        };
-        const oldLineText = buildTextMark({
-          cellTheme,
-          attribute,
-          extraAttribute: oldLineExtra,
-          name: 'text-old',
-          textBaseline: 'top'
-        });
-        cellGroup.appendChild(oldLineText);
-
-        // 两行垂直居中于 cellGroup，行间留 LATEST_TEXT_LINE_GAP
-        contentWidth = Math.max(newLineText.AABBBounds.width(), oldLineText.AABBBounds.width());
-        contentHeight =
-          (newLineText.AABBBounds.height() || 14) + LATEST_TEXT_LINE_GAP + (oldLineText.AABBBounds.height() || 14);
-        // 按 cellHeight 定位文字；行高由 updateRowHeight 修正后 updateCellContentHeight 会重算 y
-        layoutTwoLineLatestTexts(newLineText, oldLineText, cellHeight, cellTheme?.text?.fontSize);
+      if (latestInfo) {
+        contentWidth = createEditStyleTexts(cellGroup, cellTheme, attribute, textBaseline, latestInfo, cellHeight);
       } else {
         const wrapText = buildTextMark({
           cellTheme,
@@ -452,7 +435,7 @@ export function createCellContent(
       // rightIconHeight: layoutRightIconHeight,
       // absoluteLeftIconWidth: layoutAbsoluteLeftIconWidth,
       absoluteRightIconWidth: layoutAbsoluteRightIconWidth
-    } = dealWithIconLayout(icons, cellGroup, range, table);
+    } = dealWithIconLayout(icons, cellGroup, range, table, !!latestInfo);
 
     leftIconWidth = layoutLeftIconWidth;
     // leftIconHeight = layoutLeftIconHeight;
@@ -507,9 +490,11 @@ export function createCellContent(
         dx: (textAlign === 'left' ? (!contentLeftIcons.length ? hierarchyOffset : 0) : 0) + _contentOffset,
         keepCenterInLine: true
       };
-      const wrapText = new Text(cellTheme.text ? (Object.assign({}, cellTheme.text, attribute) as any) : attribute);
-      wrapText.name = 'text';
-      textMark = wrapText;
+      if (latestInfo) {
+        contentWidth = createEditStyleTexts(cellGroup, cellTheme, attribute, textBaseline, latestInfo, cellHeight);
+      } else {
+        textMark = buildTextMark({ cellTheme, attribute, extraAttribute: {}, name: 'text', textBaseline });
+      }
     } else {
       const textOption = Object.assign(
         {
@@ -547,7 +532,7 @@ export function createCellContent(
       }
     }
 
-    if (contentLeftIcons.length !== 0 || contentRightIcons.length !== 0) {
+    if (textMark && (contentLeftIcons.length !== 0 || contentRightIcons.length !== 0)) {
       // 创建CellContent处理conten icon；有content icon，cellGroup: CellIcons + cellContent
 
       const cellContent = new CellContent({
@@ -607,7 +592,7 @@ export function createCellContent(
 
       contentWidth = cellContent.AABBBounds.width();
       contentHeight = cellContent.AABBBounds.height();
-    } else {
+    } else if (textMark) {
       // 没有content icon，cellGroup: CellIcons + wrapText/richtext
       textMark = insertTextBeforeCellIcons(cellGroup, textMark);
       contentWidth = textMark.AABBBounds.width();
@@ -967,7 +952,10 @@ export function updateCellContentWidth(
       child.setAttribute('x', child.attribute.x + detaX);
     } else if (child.role === 'icon-absolute-right') {
       child.setAttribute('x', child.attribute.x + detaX);
-    } else if (child.name === 'content' || (child.name === 'text' && child.type !== 'richtext')) {
+    } else if (
+      child.name === 'content' ||
+      (child instanceof Text && (child.name === 'text' || child.name === 'text-new' || child.name === 'text-old'))
+    ) {
       const childTextAlign = child.attribute.textAlign ?? textAlign;
       if (childTextAlign === 'center') {
         child.setAttribute(
@@ -983,19 +971,6 @@ export function updateCellContentWidth(
       child.setAttribute('x', cellGroup.attribute.width);
     }
   });
-
-  // 只 update 已有 strikethrough；新建由 createCellContent 负责。否则普通 cell 也会被误加 Line（collapse 列宽重算触发）。
-  const editStyleTextName =
-    cellGroup.getChildByName('text-old') ? 'text-old' : cellGroup.getChildByName('text') ? 'text' : null;
-  const editStyleText = editStyleTextName ? (cellGroup.getChildByName(editStyleTextName) as Text | undefined) : undefined;
-  if (editStyleText && cellGroup.getChildByName('strikethrough')) {
-    updateEditStyleStrikethrough(
-      cellGroup,
-      editStyleText,
-      editStyleTextName === 'text-old' ? 'top' : textBaseline,
-      scene.table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
-    );
-  }
 
   // 如果autoRowHeight && 高度改变 更新y方向位置
   if (autoRowHeight) {
@@ -1056,6 +1031,16 @@ export function updateCellContentWidth(
         child.setAttribute('y', padding[0]);
       }
     });
+  }
+  const oldText = cellGroup.getChildByName('text-old');
+  const struckText = oldText ?? textMark;
+  if (struckText instanceof Text && cellGroup.getChildByName('strikethrough')) {
+    updateEditStyleStrikethrough(
+      cellGroup,
+      struckText,
+      oldText ? 'top' : textBaseline,
+      scene.table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
+    );
   }
   if (scene.table.hasListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_CELL_CONTENT_WIDTH)) {
     scene.table.fireListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_CELL_CONTENT_WIDTH, {
@@ -1194,7 +1179,8 @@ export function dealWithIconLayout(
   icons: ColumnIconOption[],
   cellGroup: Group,
   range: CellRange | undefined,
-  table: BaseTableAPI
+  table: BaseTableAPI,
+  editStyle = false
 ) {
   const leftIcons: ColumnIconOption[] = [];
   const rightIcons: ColumnIconOption[] = [];
@@ -1222,10 +1208,10 @@ export function dealWithIconLayout(
         rightIcons.push(icon);
         break;
       case IconPosition.contentLeft:
-        contentLeftIcons.push(icon);
+        (editStyle ? leftIcons : contentLeftIcons).push(icon);
         break;
       case IconPosition.contentRight:
-        contentRightIcons.push(icon);
+        (editStyle ? rightIcons : contentRightIcons).push(icon);
         break;
       // case IconPosition.absoluteLeft:
       //   absoluteLeftIcons.push(icon);
@@ -1234,10 +1220,10 @@ export function dealWithIconLayout(
         absoluteRightIcons.push(icon);
         break;
       case IconPosition.inlineFront:
-        inlineFrontIcons.push(icon);
+        (editStyle ? leftIcons : inlineFrontIcons).push(icon);
         break;
       case IconPosition.inlineEnd:
-        inlineEndIcons.push(icon);
+        (editStyle ? rightIcons : inlineEndIcons).push(icon);
         break;
     }
   });

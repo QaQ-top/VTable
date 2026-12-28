@@ -1,4 +1,5 @@
-import { hasOwn, isEmptyValue } from '../../tools/util';
+import { isEmptyValue } from '../../tools/util';
+import { getEditStyleFieldEntry } from '../../data/DataSource';
 import type { CellRange } from '../../ts-types';
 import { isPromise } from '../../tools/helper';
 import type { BaseTableAPI } from '../../ts-types/base-table';
@@ -59,7 +60,7 @@ export function getCellLatestInfo(
   const sourceRow = range?.start?.row ?? row;
   const define = table.getBodyColumnDefine(sourceCol, sourceRow);
   const field = define?.field;
-  if (!field || Array.isArray(field)) return undefined;
+  if (field == null) return undefined;
 
   const editStyle = table.options?.editStyle;
   if (!editStyle || (!editStyle.latest && !editStyle.saved)) return undefined;
@@ -68,25 +69,13 @@ export function getCellLatestInfo(
   if (isPromise(record)) return undefined;
   if (!record || typeof record !== 'object') return undefined;
 
-  let latestForField: any;
-  let latestMapHasKey = false;
-  if (editStyle.latest) {
-    const map = record[editStyle.latest];
-    if (map && typeof map === 'object' && hasOwn(map, field)) {
-      latestMapHasKey = true;
-      latestForField = map[field];
-    }
+  const latest = editStyle.latest ? getEditStyleFieldEntry(record[editStyle.latest], field) : undefined;
+  const saved = editStyle.saved ? getEditStyleFieldEntry(record[editStyle.saved], field) : undefined;
+  if (!latest && !saved) {
+    return undefined;
   }
-
-  let savedForField: any;
-  let savedMapHasKey = false;
-  if (editStyle.saved) {
-    const map = record[editStyle.saved];
-    if (map && typeof map === 'object' && hasOwn(map, field)) {
-      savedMapHasKey = true;
-      savedForField = map[field];
-    }
-  }
+  const latestForField = latest?.value;
+  const savedForField = saved?.value;
 
   const originalForField = table.getCellEditStyleOriginalValue(sourceCol, sourceRow);
 
@@ -95,14 +84,14 @@ export function getCellLatestInfo(
   let upperValue: any;
   let compareValue: any;
 
-  if (latestMapHasKey) {
-    const latestBaseline = savedMapHasKey ? savedForField : originalForField;
+  if (latest) {
+    const latestBaseline = saved ? savedForField : originalForField;
     if (isLatestChanged(latestForField, latestBaseline)) {
       activeKey = editStyle.latest;
       activeColor = editStyle.latestColor;
       upperValue = latestForField;
       compareValue = latestBaseline;
-    } else if (savedMapHasKey && isLatestChanged(savedForField, originalForField)) {
+    } else if (saved && isLatestChanged(savedForField, originalForField)) {
       activeKey = editStyle.saved;
       activeColor = editStyle.savedColor;
       upperValue = savedForField;
@@ -110,7 +99,7 @@ export function getCellLatestInfo(
     } else {
       return undefined;
     }
-  } else if (savedMapHasKey && isLatestChanged(savedForField, originalForField)) {
+  } else if (saved && isLatestChanged(savedForField, originalForField)) {
     activeKey = editStyle.saved;
     activeColor = editStyle.savedColor;
     upperValue = savedForField;

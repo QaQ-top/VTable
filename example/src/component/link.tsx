@@ -18,7 +18,6 @@ export default function Link<Row extends WholeRow>({
     <EditStyle attribute={{ cellInfo }}>
       <VText
         attribute={{
-          cellInfo,
           ...cellStyles,
           text: cellInfo?.value,
           fill: '#0568b9',

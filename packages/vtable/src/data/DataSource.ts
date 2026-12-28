@@ -127,7 +127,7 @@ export function getField(
   return getValue(fieldResult, promiseCallBack);
 }
 
-function isRecordContainer(value: any): boolean {
+function isRecordContainer(value: unknown): value is Record<PropertyKey, any> {
   return value !== null && typeof value === 'object';
 }
 
@@ -139,14 +139,12 @@ function getEditStyleFieldValue(
   editStyle: EditStyleOption | undefined
 ): { value: FieldData } | undefined {
   if (!isRecordContainer(record)) return undefined;
-  if (isArray(field) || typeof field === 'function' || isFieldAssessor(field)) return undefined;
+  if (typeof field === 'function' || isFieldAssessor(field)) return undefined;
   if (!editStyle) return undefined;
   for (const key of [editStyle.latest, editStyle.saved]) {
     if (!key) continue;
-    const map = record[key];
-    if (map && typeof map === 'object' && hasOwn(map, field)) {
-      return { value: map[field] };
-    }
+    const entry = getEditStyleFieldEntry(record[key], field);
+    if (entry) return entry;
   }
   return undefined;
 }
@@ -173,6 +171,31 @@ function getRecordFieldPath(field: FieldDef | number): string[] | undefined {
     return field.split('.');
   }
   return undefined;
+}
+
+/** A present field can explicitly contain undefined when an edit clears it. */
+export function getEditStyleFieldEntry(
+  map: unknown,
+  field: FieldDef | number
+): { value: FieldData } | undefined {
+  if (!isRecordContainer(map)) {
+    return undefined;
+  }
+  if (!Array.isArray(field) && hasOwn(map, field)) {
+    return { value: map[field] };
+  }
+  const path = getRecordFieldPath(field);
+  if (!path?.length) {
+    return undefined;
+  }
+  let value = map;
+  for (const key of path) {
+    if (!isRecordContainer(value) || !hasOwn(value, key)) {
+      return undefined;
+    }
+    value = value[key];
+  }
+  return { value };
 }
 
 function hasRecordField(record: any, field: FieldDef | number): boolean {

@@ -3723,6 +3723,10 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
   abstract getCellOriginValue(col: number, row: number): FieldData;
   abstract getCellRawValue(col: number, row: number): FieldData;
 
+  getCellEditStyleOriginalValue(col: number, row: number): FieldData {
+    return this.getCellRawValue(col, row);
+  }
+
   abstract getTableIndexByRecordIndex(recordIndex: number): number;
   abstract getTableIndexByField(field: FieldDef): number;
   abstract getCellAddrByFieldRecord(field: FieldDef, recordIndex: number): CellAddress;

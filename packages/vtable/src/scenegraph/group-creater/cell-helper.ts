@@ -1119,7 +1119,11 @@ function canUseFastUpdate(
     return false;
   }
   // 老 cellGroup 是 latest 两行结构时，需要走完整路径以恢复正常渲染
-  if (oldCellGroup.getChildByName('text-new') || oldCellGroup.getChildByName('text-old')) {
+  if (
+    oldCellGroup.getChildByName('text-new') ||
+    oldCellGroup.getChildByName('text-old') ||
+    oldCellGroup.getChildByName('strikethrough')
+  ) {
     return false;
   }
 

@@ -40,6 +40,17 @@ export default defineConfig(({ mode }) => {
       port: 5173,
     },
     resolve: {
+      dedupe: [
+        '@visactor/vutils',
+        '@visactor/vutils-extension',
+        '@visactor/vdataset',
+        '@visactor/vscale',
+        '@visactor/vrender',
+        '@visactor/vrender-core',
+        '@visactor/vrender-kits',
+        '@visactor/vrender-components',
+        '@visactor/vrender-animate'
+      ],
       alias: [
         { find: '@', replacement: path.resolve(__dirname, 'src') },
         // Local monorepo packages -> source
@@ -54,6 +65,9 @@ export default defineConfig(({ mode }) => {
         { find: /^@src\/(.*)/, replacement: path.resolve(monorepoRoot, 'packages/vtable/src/$1') },
         { find: '@src', replacement: path.resolve(monorepoRoot, 'packages/vtable/src') },
         { find: '@vutils-extension', replacement: path.resolve(monorepoRoot, 'packages/vtable/src/vutil-extension-temp') },
+
+        // The 4.0.7 ESM build reads a loop-local variable after it goes out of scope in removeListener.
+        { find: /^eventemitter3$/, replacement: path.join(exampleNm, 'eventemitter3/index.js') },
 
         // Tool npm packages sub-path aliases (no exports, must alias)
         { find: /^lodash(\/.*)?$/, replacement: path.join(exampleNm, 'lodash$1') },

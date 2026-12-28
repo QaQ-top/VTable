@@ -13,7 +13,7 @@ import type { BaseTableAPI, HeaderData } from '../../ts-types/base-table';
 import type { ColumnData, ColumnDefine, TextColumnDefine } from '../../ts-types/list-table/layout-map/api';
 import { getProp } from '../utils/get-prop';
 import { getQuadProps } from '../utils/padding';
-import { dealWithRichTextIcon, getCellLatestInfo } from '../utils/text-icon-layout';
+import { dealWithRichTextIcon, getCellLatestInfo, LATEST_TEXT_LINE_GAP } from '../utils/text-icon-layout';
 import type { ComputeAxisComponentHeight } from '../../components/axis/get-axis-component-size';
 import { Factory } from '../../core/factory';
 import { isArray, isFunction, isNumber, isObject, isValid } from '@visactor/vutils';
@@ -390,10 +390,8 @@ export function computeLatestRowMinHeight(row: number, table: BaseTableAPI): num
   const editStyle = table.options?.editStyle;
   if (!editStyle || (!editStyle.latest && !editStyle.saved)) return 0;
 
-  const startCol = 0;
-  const endCol = table.colCount - 1;
-  let maxNumericLineHeight = 0;
-  for (let col = startCol; col <= endCol; col++) {
+  let minHeight = 0;
+  for (let col = 0; col < table.colCount; col++) {
     if (table.isHeader(col, row)) continue;
     if (table.internalProps.layoutMap?.isSeriesNumber(col, row)) continue;
 
@@ -404,13 +402,10 @@ export function computeLatestRowMinHeight(row: number, table: BaseTableAPI): num
     const actStyle = table._getCellStyle(col, row);
     const fontSize = (getProp('fontSize', actStyle, col, row, table) as number) || 14;
     const lineHeight = (getProp('lineHeight', actStyle, col, row, table) as number) || fontSize;
-    maxNumericLineHeight = Math.max(maxNumericLineHeight, lineHeight);
+    const padding = getQuadProps(getProp('padding', actStyle, col, row, table)) ?? [0, 0, 0, 0];
+    minHeight = Math.max(minHeight, lineHeight * 2 + LATEST_TEXT_LINE_GAP + padding[0] + padding[2]);
   }
-  if (maxNumericLineHeight === 0) return 0;
-  // 两行内容 + padding（含上下 padding 各一次）
-  const firstCellStyle = table._getCellStyle(startCol, row);
-  const padding = getQuadProps(getProp('padding', firstCellStyle, startCol, row, table)) ?? [0, 0, 0, 0];
-  return maxNumericLineHeight * 2 + padding[0] + padding[2];
+  return minHeight;
 }
 
 function computeRowHeightInternal(
