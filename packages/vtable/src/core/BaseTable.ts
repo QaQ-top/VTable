@@ -1596,10 +1596,14 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
    * @param row
    * @returns
    */
-  _setRowHeight(row: number, height: number, clearCache?: boolean): void {
+  _setRowHeight(
+    row: number,
+    height: number,
+    clearCache?: boolean,
+    latestMinHeight = computeLatestRowMinHeight(row, this)
+  ): void {
     // editStyle 行：当前 2-line 最小值兜底；曾经被抬起过（latest/saved 切回无变化）则按历史最大高度兜底，
     // 防止失去焦点后回缩；_featureResizedRowMap 标记让 getRowsHeight 退到慢路径，避免被 defaultRowHeight 累加覆盖
-    const latestMinHeight = computeLatestRowMinHeight(row, this);
     let floor = latestMinHeight;
     if (latestMinHeight > 0) {
       this.internalProps._featureResizedRowMap.add(row);

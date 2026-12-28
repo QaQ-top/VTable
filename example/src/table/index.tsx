@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as VTable from '@visactor/vtable';
-import { useStore } from 'onchain-utility/hooks';
 import type { OnChainVTableProps, VTableColumn } from './types';
-import type { TableStore } from './types';
 import type { WholeRow } from './feature/types';
 import type { ITextStyleOption } from '@visactor/vtable/es/ts-types';
 import { ListTable } from './ListTable';
@@ -63,11 +61,13 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
   // key 是 editor/tooltip 自己的 this.element（vtable 定位好的 div），setPortalContent 触发下方
   // createPortal 把内容挂到对应元素上，antd context 沿 OnChainVTable 树流下
   const [portalContents, setPortalContents] = useState<Map<HTMLElement, React.ReactNode>>(new Map());
-  const [uuid] = useState(generateSecureUUID());
-  const { store, setStore } = useStore<TableStore<Row>>(() => ({
-    tableInstance: null
-  }));
+  const [uuid] = useState(generateSecureUUID);
   const namespace = useMemo(() => VTableFeatureUtils.getSuspectedFnValue(props.namespace, undefined) || uuid, []);
+  const columns = useMemo(
+    () => generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles }),
+    [namespace, props.columns, props.cellStyles]
+  );
+  const applied = useRef<{ table: ListTable<Row>; columns: Column[]; records: typeof props.records } | null>(null);
   useEffect(() => {
     const tableOptions: ConstructorParameters<typeof ListTable<Row>>[1] = {
       ...omit(props, 'tooltip'),
@@ -77,7 +77,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
         contextMenuItems: rightClickMenu.getCellMenu(props.menu?.contextMenuItems)
       },
       theme: props.theme ? VTable.themes.DEFAULT.extends(props.theme) : props.theme,
-      columns: generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles })
+      columns
     };
     const tableInstance = new ListTable<Row>(renderTableDom.current!, tableOptions);
     // content=null 时移除 target；target 已经不在 DOM 里也清掉，避免脏数据
@@ -94,9 +94,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
     };
     props.extra?.onCreated?.({ tableInstance });
     registerAll(tableInstance);
-    setStore({
-      tableInstance
-    });
+    applied.current = { table: tableInstance, columns, records: props.records };
     const clears = [
       generateFillHandle(tableInstance),
       rightClickMenu.generateDropDownMenu({ tableInstance }),
@@ -104,6 +102,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
     ];
     console.log('渲染');
     return () => {
+      applied.current = null;
       clears.forEach(clear => clear());
       // 解决严格模式的多次渲染导致下 vrender 内引用 events 错误
       try {
@@ -116,12 +115,19 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
   }, []);
 
   useEffect(() => {
-    const columns = generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles });
-    store.tableInstance?.updateColumns(columns);
-  }, [props.columns]);
+    const current = applied.current;
+    if (current && current.columns !== columns) {
+      current.table.updateColumns(columns);
+      current.columns = columns;
+    }
+  }, [columns]);
 
   useEffect(() => {
-    store.tableInstance?.setRecords(props.records || []);
+    const current = applied.current;
+    if (current && current.records !== props.records) {
+      current.table.setRecords(props.records || []);
+      current.records = props.records;
+    }
   }, [props.records]);
 
   useIconfontReady(props.iconfont);

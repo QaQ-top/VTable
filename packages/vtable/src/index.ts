@@ -147,6 +147,14 @@ export * from './scenegraph/group-creater/cell-type';
 export { TABLE_EVENT_TYPE } from './core/TABLE_EVENT_TYPE';
 export { PIVOT_CHART_EVENT_TYPE, PIVOT_TABLE_EVENT_TYPE } from './ts-types/pivot-table/PIVOT_TABLE_EVENT_TYPE';
 
-export { LATEST_TEXT_LINE_GAP, DEFAULT_DECORATION_COLOR } from './scenegraph/utils/text-icon-layout';
+export {
+  appendEditStyleGraphics,
+  getEditStyleContentHeight,
+  layoutEditStyleGraphics,
+  updateEditStyleStrikethrough,
+  LATEST_TEXT_LINE_GAP,
+  DEFAULT_DECORATION_COLOR,
+  type EditStyleValueRole
+} from './scenegraph/utils/edit-style-layout';
 
 export { EventTarget } from './event/EventTarget';

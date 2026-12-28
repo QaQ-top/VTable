@@ -908,7 +908,7 @@ export interface BaseTableAPI {
   getRowHeight: (row: number) => number;
   getDefaultRowHeight: (row: number) => number | 'auto';
   getDefaultColumnWidth: (col: number) => number | 'auto';
-  _setRowHeight: (row: number, height: number, clearCache?: boolean) => void;
+  _setRowHeight: (row: number, height: number, clearCache?: boolean, latestMinHeight?: number) => void;
   setRowHeight: (row: number, height: number) => void;
   getColWidth: (col: number) => number;
   getColWidthDefined: (col: number) => string | number;

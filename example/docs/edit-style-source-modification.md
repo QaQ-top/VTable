@@ -76,9 +76,10 @@ export interface EditStyleOption {
 - `CellLatestInfo` 接口：`latestValue`（上层值）、`compareValue`（下行值）、`isDeletion`（上层空，仅下行）、`lineCount`（1 单行 / 2 两行）、`primaryColor`、`decorationColor`。
 - `isLatestChanged(a, b)`：两边都空或相等 → 无变化；否则有变化。
 - `getCellLatestInfo(table, col, row, range)`：出口函数，按最新规则选层；上层空 → 删除；下层空 → 单行；都非空 → 两行。
-- 渲染分支：删除场景原 Text mark 加 `lineThrough: 1` + `decorationColor`（`fill` 走 cellTheme，不写）；值修改场景堆两个 Text mark——`text-new` 用 `primaryColor` + `textBaseline: 'top'`、`text-old` 走 cellTheme 颜色 + `lineThrough: 1` + `decorationColor` + `textBaseline: 'top'`。
+- 内置文本和示例的自定义 `EditStyle` 渲染共用分行和 VLine 绘制。通过表格的 `editStyle.decorationColor` 设置中划线颜色，默认 `#ff4d4f`。旧值沿用当前文字颜色，划线宽度跟随省略后的可见内容。
 - 两行 y 计算：`startY = max(0, (groupHeight - firstLineHeight - 4 - secondLineHeight) / 2)`，4px 行间距，整体居中。
 - cellGroup 高度撑到 `2 * lineHeight + 4 + padding[0] + padding[2]`。
+- 普通 ListTable 的行高计算会复用同一条记录来比较各列。没有草稿和已保存值的行跳过逐列比较。转置表和透视表仍按单元格读取记录。
 - `forEachChildren` 跳过 `text-new` / `text-old` 的 y 重置；`setAttributes` 用 `Math.max` 保留已撑高的高度。
 
 ### 3. `packages/vtable/src/scenegraph/group-creater/cell-type/text-cell.ts`

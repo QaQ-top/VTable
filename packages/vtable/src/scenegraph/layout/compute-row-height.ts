@@ -13,7 +13,9 @@ import type { BaseTableAPI, HeaderData } from '../../ts-types/base-table';
 import type { ColumnData, ColumnDefine, TextColumnDefine } from '../../ts-types/list-table/layout-map/api';
 import { getProp } from '../utils/get-prop';
 import { getQuadProps } from '../utils/padding';
-import { dealWithRichTextIcon, getCellLatestInfo, LATEST_TEXT_LINE_GAP } from '../utils/text-icon-layout';
+import { dealWithRichTextIcon } from '../utils/text-icon-layout';
+import { getCellLatestInfo } from '../utils/edit-style';
+import { getEditStyleContentHeight } from '../utils/edit-style-layout';
 import type { ComputeAxisComponentHeight } from '../../components/axis/get-axis-component-size';
 import { Factory } from '../../core/factory';
 import { isArray, isFunction, isNumber, isObject, isValid } from '@visactor/vutils';
@@ -200,12 +202,11 @@ export function computeRowsHeight(
     // 非auto行：含 latest 行的最小行高也要撑开，否则两行内容放不下
     rowStart = rowStart ?? 0;
     rowEnd = rowEnd ?? table.rowCount - 1;
-    for (let row = rowStart; row <= rowEnd; row++) {
-      const latestMinHeight = computeLatestRowMinHeight(row, table);
-      if (latestMinHeight > 0) {
-        const currentHeight = table.getRowHeight(row);
-        if (currentHeight < latestMinHeight) {
-          table._setRowHeight(row, latestMinHeight);
+    if (table.options.editStyle?.latest || table.options.editStyle?.saved) {
+      for (let row = rowStart; row <= rowEnd; row++) {
+        const latestMinHeight = computeLatestRowMinHeight(row, table);
+        if (latestMinHeight > 0 && table.getRowHeight(row) < latestMinHeight) {
+          table._setRowHeight(row, latestMinHeight, false, latestMinHeight);
         }
       }
     }
@@ -384,28 +385,41 @@ function getRowHeightWithLatestFloor(row: number, table: BaseTableAPI, originalH
  * 计算该行因 latest 值修改所需的最小高度（叠加 padding）
  */
 export function computeLatestRowMinHeight(row: number, table: BaseTableAPI): number {
-  if (!table || row < 0) return 0;
+  if (!table?.internalProps.layoutMap || row < 0) return 0;
 
   // editStyle 是 table 级配置，未配置直接退出
   const editStyle = table.options?.editStyle;
   if (!editStyle || (!editStyle.latest && !editStyle.saved)) return 0;
 
+  let rowRecord: Record<string, unknown> | undefined;
+  if (table.isListTable() && !table.internalProps.transpose) {
+    // Every body cell in a regular ListTable row reads the same record.
+    rowRecord = table.getCellOriginRecord(0, row);
+    if (
+      !rowRecord ||
+      (!hasEditStyleValues(editStyle.latest && rowRecord[editStyle.latest]) &&
+        !hasEditStyleValues(editStyle.saved && rowRecord[editStyle.saved]))
+    ) {
+      return 0;
+    }
+  }
+
   let minHeight = 0;
   for (let col = 0; col < table.colCount; col++) {
-    if (table.isHeader(col, row)) continue;
-    if (table.internalProps.layoutMap?.isSeriesNumber(col, row)) continue;
-
-    // 复用 getCellLatestInfo：已经处理 latest/saved 选层 + 优先级 + 变化判定
-    const info = getCellLatestInfo(table, col, row, undefined);
+    const info = getCellLatestInfo(table, col, row, undefined, rowRecord);
     if (!info || info.lineCount !== 2) continue;
 
     const actStyle = table._getCellStyle(col, row);
     const fontSize = (getProp('fontSize', actStyle, col, row, table) as number) || 14;
     const lineHeight = (getProp('lineHeight', actStyle, col, row, table) as number) || fontSize;
     const padding = getQuadProps(getProp('padding', actStyle, col, row, table)) ?? [0, 0, 0, 0];
-    minHeight = Math.max(minHeight, lineHeight * 2 + LATEST_TEXT_LINE_GAP + padding[0] + padding[2]);
+    minHeight = Math.max(minHeight, getEditStyleContentHeight(lineHeight, info.lineCount) + padding[0] + padding[2]);
   }
   return minHeight;
+}
+
+function hasEditStyleValues(map: unknown): boolean {
+  return !!map && typeof map === 'object' && Object.getOwnPropertyNames(map).length > 0;
 }
 
 function computeRowHeightInternal(
@@ -1009,7 +1023,7 @@ function computeTextHeight(col: number, row: number, cellType: ColumnTypeOption,
     const latestInfo = getCellLatestInfo(table, col, row, undefined);
     if (latestInfo && latestInfo.lineCount === 2) {
       const numericLineHeight = typeof lineHeight === 'number' ? lineHeight : fontSize;
-      maxHeight += numericLineHeight;
+      maxHeight = Math.max(maxHeight, getEditStyleContentHeight(numericLineHeight, latestInfo.lineCount));
     }
   }
   return getMergedCellSingleRowHeight(

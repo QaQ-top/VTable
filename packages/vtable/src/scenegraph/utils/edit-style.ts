@@ -1,12 +1,12 @@
 import { isEmptyValue } from '../../tools/util';
 import { getEditStyleFieldEntry } from '../../data/DataSource';
-import type { CellRange } from '../../ts-types';
+import type { CellRange, FieldData } from '../../ts-types';
 import { isPromise } from '../../tools/helper';
 import type { BaseTableAPI } from '../../ts-types/base-table';
 
 export interface CellLatestInfo {
-  latestValue: any;
-  compareValue: any;
+  latestValue: FieldData;
+  compareValue: FieldData;
   isDeletion: boolean; // 上层空（仅显示下行，需要删除线）
   lineCount: 1 | 2; // 1 = 单行；2 = 两行
   primaryColor?: string;
@@ -48,69 +48,42 @@ export function getCellLatestInfo(
   table: BaseTableAPI,
   col: number,
   row: number,
-  range: CellRange | undefined
+  range: CellRange | undefined,
+  rowRecord?: Record<string, unknown>
 ): CellLatestInfo | undefined {
-  if (!table || table.isHeader(col, row)) return undefined;
+  const editStyle = table?.options?.editStyle;
+  if (!editStyle || (!editStyle.latest && !editStyle.saved)) return undefined;
   const layoutMap = table.internalProps?.layoutMap;
-  if (!layoutMap) return undefined;
-  if (layoutMap.isSeriesNumber(col, row)) return undefined;
-  if (layoutMap.isAggregation(col, row)) return undefined;
+  if (!layoutMap || layoutMap.isHeader(col, row) || layoutMap.isSeriesNumber(col, row) || layoutMap.isAggregation(col, row)) {
+    return undefined;
+  }
 
   const sourceCol = range?.start?.col ?? col;
   const sourceRow = range?.start?.row ?? row;
-  const define = table.getBodyColumnDefine(sourceCol, sourceRow);
-  const field = define?.field;
-  if (field == null) return undefined;
-
-  const editStyle = table.options?.editStyle;
-  if (!editStyle || (!editStyle.latest && !editStyle.saved)) return undefined;
-
-  const record = table.getCellOriginRecord(sourceCol, sourceRow);
+  const record = rowRecord ?? table.getCellOriginRecord(sourceCol, sourceRow);
   if (isPromise(record)) return undefined;
   if (!record || typeof record !== 'object') return undefined;
 
-  const latest = editStyle.latest ? getEditStyleFieldEntry(record[editStyle.latest], field) : undefined;
-  const saved = editStyle.saved ? getEditStyleFieldEntry(record[editStyle.saved], field) : undefined;
+  const latestMap = editStyle.latest ? record[editStyle.latest] : undefined;
+  const savedMap = editStyle.saved ? record[editStyle.saved] : undefined;
+  if (!latestMap && !savedMap) return undefined;
+  const field = table.getBodyColumnDefine(sourceCol, sourceRow)?.field;
+  if (field == null) return undefined;
+  const latest = getEditStyleFieldEntry(latestMap, field);
+  const saved = getEditStyleFieldEntry(savedMap, field);
   if (!latest && !saved) {
     return undefined;
   }
-  const latestForField = latest?.value;
-  const savedForField = saved?.value;
-
-  const originalForField = table.getCellEditStyleOriginalValue(sourceCol, sourceRow);
-
-  let activeKey: string | undefined;
-  let activeColor: string | undefined;
-  let upperValue: any;
-  let compareValue: any;
-
-  if (latest) {
-    const latestBaseline = saved ? savedForField : originalForField;
-    if (isLatestChanged(latestForField, latestBaseline)) {
-      activeKey = editStyle.latest;
-      activeColor = editStyle.latestColor;
-      upperValue = latestForField;
-      compareValue = latestBaseline;
-    } else if (saved && isLatestChanged(savedForField, originalForField)) {
-      activeKey = editStyle.saved;
-      activeColor = editStyle.savedColor;
-      upperValue = savedForField;
-      compareValue = originalForField;
-    } else {
-      return undefined;
-    }
-  } else if (saved && isLatestChanged(savedForField, originalForField)) {
-    activeKey = editStyle.saved;
-    activeColor = editStyle.savedColor;
-    upperValue = savedForField;
-    compareValue = originalForField;
-  } else {
+  const baseline = saved ? saved.value : table.getCellEditStyleOriginalValue(sourceCol, sourceRow);
+  const showLatest = latest && isLatestChanged(latest.value, baseline);
+  const upperValue = showLatest ? latest.value : saved?.value;
+  const compareValue = showLatest ? baseline : saved && table.getCellEditStyleOriginalValue(sourceCol, sourceRow);
+  if (!showLatest && (!saved || !isLatestChanged(upperValue, compareValue))) {
     return undefined;
   }
 
   const decorationColor = editStyle.decorationColor;
-  const defaultPrimary = activeKey === editStyle.saved ? '#FF5600' : '#229633';
-  const primaryColor = activeColor ?? defaultPrimary;
+  const primaryColor = showLatest ? editStyle.latestColor ?? '#229633' : editStyle.savedColor ?? '#FF5600';
 
   if (isEmptyValue(upperValue)) {
     return { latestValue: null, compareValue, isDeletion: true, lineCount: 1, primaryColor, decorationColor };

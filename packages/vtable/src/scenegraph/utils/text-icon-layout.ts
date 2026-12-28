@@ -1,6 +1,6 @@
 /* eslint-disable no-undef */
 import type { IThemeSpec } from '@src/vrender';
-import { RichText, Text, createLine } from '@src/vrender';
+import { RichText, Text } from '@src/vrender';
 import type { CellRange, ColumnIconOption } from '../../ts-types';
 import { IconFuncTypeEnum, IconPosition } from '../../ts-types';
 import { CellContent } from '../component/cell-content';
@@ -12,6 +12,7 @@ import { getHierarchyOffset } from './get-hierarchy-offset';
 import type { BaseTableAPI } from '../../ts-types/base-table';
 import { isNil, isNumber, isValid, isValidNumber, merge } from '@visactor/vutils';
 import type { CellLatestInfo } from './edit-style';
+import { appendEditStyleGraphics, layoutEditStyleGraphics, updateEditStyleStrikethrough } from './edit-style-layout';
 export { getCellLatestInfo, isLatestChanged, type CellLatestInfo } from './edit-style';
 import { isMergeCellGroup } from './is-merge-cell-group';
 import { breakString } from './break-string';
@@ -67,126 +68,30 @@ function buildTextMark({
   return mark;
 }
 
-export const LATEST_TEXT_LINE_GAP = 4;
-export const DEFAULT_DECORATION_COLOR = '#ff4d4f';
-
 function createEditStyleTexts(
   cellGroup: Group,
   cellTheme: IThemeSpec,
   attribute: Record<string, any>,
-  textBaseline: CanvasTextBaseline,
   latestInfo: CellLatestInfo,
   cellHeight: number
 ): number {
-  const singleLine = {
-    whiteSpace: 'no-wrap',
-    heightLimit: -1,
-    autoWrapText: false,
-    lineClamp: undefined,
-    ellipsis: true,
-    pickable: latestInfo.lineCount === 2
-  };
-  const primaryStyle = { fill: latestInfo.primaryColor, fontStyle: 'italic' };
-  const text = buildTextMark({
-    cellTheme,
-    attribute,
-    extraAttribute: {
-      ...singleLine,
-      text: String((latestInfo.isDeletion ? latestInfo.compareValue : latestInfo.latestValue) ?? ''),
-      ...(latestInfo.isDeletion ? {} : primaryStyle)
-    },
-    name: latestInfo.lineCount === 2 ? 'text-new' : 'text',
-    textBaseline: latestInfo.lineCount === 2 ? 'top' : textBaseline
-  });
-  cellGroup.appendChild(text);
-  if (latestInfo.lineCount === 1) {
-    return text.AABBBounds.width();
+  const { first, second } = appendEditStyleGraphics(cellGroup, latestInfo, value =>
+    new Text({
+      ...cellTheme.text,
+      ...attribute,
+      text: String(value ?? ''),
+      whiteSpace: 'no-wrap',
+      heightLimit: -1,
+      lineClamp: undefined,
+      ellipsis: true,
+      pickable: latestInfo.lineCount === 2
+    })
+  );
+  if (!second) {
+    return first.AABBBounds.width();
   }
-
-  const oldText = buildTextMark({
-    cellTheme,
-    attribute,
-    extraAttribute: { ...singleLine, text: String(latestInfo.compareValue ?? '') },
-    name: 'text-old',
-    textBaseline: 'top'
-  });
-  cellGroup.appendChild(oldText);
-  layoutTwoLineLatestTexts(text, oldText, cellHeight, cellTheme.text?.fontSize);
-  return Math.max(text.AABBBounds.width(), oldText.AABBBounds.width());
-}
-
-// 定位 editStyle 两行 text-new/text-old 的 y
-function layoutTwoLineLatestTexts(
-  textNew: Text,
-  textOld: Text,
-  groupHeight: number,
-  themeFontSize?: number
-) {
-  const firstLineHeight = textNew.AABBBounds.height() || themeFontSize || 14;
-  const secondLineHeight = textOld.AABBBounds.height() || firstLineHeight;
-  const totalContentHeight = firstLineHeight + LATEST_TEXT_LINE_GAP + secondLineHeight;
-  const startY = Math.max(0, (groupHeight - totalContentHeight) / 2);
-  textNew.setAttribute('y', startY);
-  textOld.setAttribute('y', startY + firstLineHeight + LATEST_TEXT_LINE_GAP);
-}
-
-// VText.lineThrough 在某些 textBaseline 下偏移不准，用独立 Line。已有同名 Line 时只 setAttributes（resize），否则 createLine
-function updateEditStyleStrikethrough(
-  cellGroup: Group,
-  textMark: Text,
-  textBaseline: CanvasTextBaseline,
-  decorationColor: string
-) {
-  // VText 外部改完 attribute.y 后 _updateTag 脏，刷一次取最新 bbox；未脏时直接返回缓存
-  (textMark as any).tryUpdateAABBBounds();
-
-  const bboxY1 = textMark.AABBBounds.y1;
-  const bboxY2 = textMark.AABBBounds.y2;
-  const textX = textMark.AABBBounds.x1;
-  const textWidth = textMark.AABBBounds.width();
-
-  // lineY = bbox 中线；算不出来时退回 attribute.y + lineHeight/2
-  let lineY = (bboxY1 + bboxY2) / 2;
-  if (!isFinite(lineY) || bboxY2 <= bboxY1) {
-    const textHeight =
-      (textMark.attribute as any).lineHeight ?? (textMark.attribute as any).fontSize ?? 14;
-    const textY = textMark.attribute.y as number;
-    if (textBaseline === 'middle') {
-      lineY = textY;
-    } else if (textBaseline === 'bottom') {
-      lineY = textY - textHeight / 2;
-    } else {
-      lineY = textY + textHeight / 2;
-    }
-  }
-
-  const existing = cellGroup.getChildByName('strikethrough');
-  if (textWidth <= 0 || !isFinite(textX) || !isFinite(lineY)) {
-    existing?.setAttribute('visible', false);
-    return;
-  }
-
-  const attrs = {
-    x: textX,
-    y: lineY,
-    points: [
-      { x: 0, y: 0 },
-      { x: textWidth, y: 0 }
-    ],
-    stroke: decorationColor,
-    lineWidth: 1,
-    visible: true,
-    pickable: false
-  } as any;
-
-  if (existing) {
-    existing.setAttributes(attrs);
-    return;
-  }
-
-  const line = createLine(attrs);
-  line.name = 'strikethrough';
-  cellGroup.appendChild(line);
+  layoutEditStyleGraphics(cellHeight, first, second, cellTheme.text?.fontSize);
+  return Math.max(first.AABBBounds.width(), second.AABBBounds.width());
 }
 
 /**
@@ -295,7 +200,7 @@ export function createCellContent(
         // _debug_bounds: true
       };
       if (latestInfo) {
-        contentWidth = createEditStyleTexts(cellGroup, cellTheme, attribute, textBaseline, latestInfo, cellHeight);
+        contentWidth = createEditStyleTexts(cellGroup, cellTheme, attribute, latestInfo, cellHeight);
       } else {
         const wrapText = buildTextMark({
           cellTheme,
@@ -491,7 +396,7 @@ export function createCellContent(
         keepCenterInLine: true
       };
       if (latestInfo) {
-        contentWidth = createEditStyleTexts(cellGroup, cellTheme, attribute, textBaseline, latestInfo, cellHeight);
+        contentWidth = createEditStyleTexts(cellGroup, cellTheme, attribute, latestInfo, cellHeight);
       } else {
         textMark = buildTextMark({ cellTheme, attribute, extraAttribute: {}, name: 'text', textBaseline });
       }
@@ -651,27 +556,10 @@ export function createCellContent(
   });
 
   // 此时 text/text-old 的 x、y 已是最终值，读 AABBBounds 拿到的就是绘制时真实位置
-  if (latestInfo) {
-    if (latestInfo.lineCount === 1 && latestInfo.isDeletion) {
-      const wrapText = cellGroup.getChildByName('text') as Text | undefined;
-      if (wrapText) {
-        updateEditStyleStrikethrough(
-          cellGroup,
-          wrapText,
-          textBaseline,
-          latestInfo.decorationColor ?? DEFAULT_DECORATION_COLOR
-        );
-      }
-    } else if (latestInfo.lineCount === 2) {
-      const oldLineText = cellGroup.getChildByName('text-old') as Text | undefined;
-      if (oldLineText) {
-        updateEditStyleStrikethrough(
-          cellGroup,
-          oldLineText,
-          'top',
-          latestInfo.decorationColor ?? DEFAULT_DECORATION_COLOR
-        );
-      }
+  if (latestInfo && (latestInfo.isDeletion || latestInfo.lineCount === 2)) {
+    const struckText = cellGroup.getChildByName(latestInfo.isDeletion ? 'text' : 'text-old');
+    if (struckText instanceof Text) {
+      updateEditStyleStrikethrough(cellGroup, struckText, latestInfo.decorationColor);
     }
   }
 
@@ -1035,12 +923,7 @@ export function updateCellContentWidth(
   const oldText = cellGroup.getChildByName('text-old');
   const struckText = oldText ?? textMark;
   if (struckText instanceof Text && cellGroup.getChildByName('strikethrough')) {
-    updateEditStyleStrikethrough(
-      cellGroup,
-      struckText,
-      oldText ? 'top' : textBaseline,
-      scene.table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
-    );
+    updateEditStyleStrikethrough(cellGroup, struckText, scene.table.options.editStyle?.decorationColor);
   }
   if (scene.table.hasListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_CELL_CONTENT_WIDTH)) {
     scene.table.fireListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_CELL_CONTENT_WIDTH, {
@@ -1090,14 +973,9 @@ export function updateCellContentHeight(
   const textOld = cellGroup.getChildByName('text-old');
   if (textNew instanceof Text && textOld instanceof Text) {
     const groupHeight = cellGroup.attribute.height ?? distHeight;
-    layoutTwoLineLatestTexts(textNew, textOld, groupHeight);
+    layoutEditStyleGraphics(groupHeight, textNew, textOld);
     if (cellGroup.getChildByName('strikethrough')) {
-      updateEditStyleStrikethrough(
-        cellGroup,
-        textOld,
-        'top',
-        table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
-      );
+      updateEditStyleStrikethrough(cellGroup, textOld, table.options.editStyle?.decorationColor);
     }
   }
 
@@ -1123,12 +1001,7 @@ export function updateCellContentHeight(
   if (!(textNew instanceof Text && textOld instanceof Text)) {
     const wrapText = cellGroup.getChildByName('text') as Text | undefined;
     if (wrapText && cellGroup.getChildByName('strikethrough')) {
-      updateEditStyleStrikethrough(
-        cellGroup,
-        wrapText,
-        textBaseline,
-        table.options.editStyle?.decorationColor ?? DEFAULT_DECORATION_COLOR
-      );
+      updateEditStyleStrikethrough(cellGroup, wrapText, table.options.editStyle?.decorationColor);
     }
   }
 }
