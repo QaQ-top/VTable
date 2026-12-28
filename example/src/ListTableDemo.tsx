@@ -306,7 +306,9 @@ const columns: VTableColumn<Record>[] = [
     minWidth: 160,
     render: (...params) => {
       return {
-        rootContainer: <Link attribute={{ cellInfo: params[1] }} />,
+        rootContainer: (
+          <Link attribute={{ cellInfo: params[1], onClick: event => console.log(event, '1 onClick'), src: 'https://example.com/' }} />
+        ),
         renderDefault: false
       };
     },

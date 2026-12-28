@@ -1,187 +1,101 @@
 import {
   appendEditStyleGraphics,
-  getEditStyleContentHeight,
   layoutEditStyleGraphics,
   toBoxArray,
   updateEditStyleStrikethrough
 } from '@visactor/vtable';
-import type { EditStyleValueRole, TYPES } from '@visactor/vtable';
+import type { TYPES } from '@visactor/vtable';
 import { calculateLineHeight, graphicCreator } from '@visactor/vtable/es/vrender';
-import type { IGraphic, IGroup, IText } from '@visactor/vtable/es/vrender';
+import type { IGraphic, IGroup } from '@visactor/vtable/es/vrender';
 import { getProp } from '@visactor/vtable/es/scenegraph/utils/get-prop';
-import { REACT_TO_CANOPUS_EVENTS } from '@visactor/vrender-kits/jsx/graphicType';
-import type { SelectProps } from 'antd';
-import type { Bounds, Matrix } from '@visactor/vutils';
-import Cell from '../cell';
-import Icon from '../icon';
+import type { ReactElement } from 'react';
 import { ICON_DEFAULT_SIZE } from '@/const';
+import { createIconGraphic } from '../icon';
+import type Icon from '../icon';
+import type { IconProps } from '../icon';
 
-type EditStyleTextGraphic = {
-  on(event: string, handler: () => void): void;
-  attribute: { fill?: string; underline?: number; text?: string | number };
-  stage?: { dirtyBounds: Bounds; dirty(bounds: Bounds): void };
-  AABBBounds: Bounds;
-  globalTransMatrix: Matrix;
-};
-
-function keepUnderlineVisible(t: IText): void {
-  const tg = t as unknown as EditStyleTextGraphic;
-  if (typeof tg.on === 'function') {
-    let prevKey = '';
-    tg.on('afterAttributeUpdate', () => {
-      const attr = tg.attribute;
-      const key = attr ? `${attr.fill}|${attr.underline}|${attr.text}` : '';
-      if (key === prevKey) return;
-      prevKey = key;
-      const stage = tg.stage;
-      if (!stage || !stage.dirtyBounds) return;
-      const lb = tg.AABBBounds;
-      const gtm = tg.globalTransMatrix;
-      if (!lb || !gtm) return;
-      const expand = (attr?.underline || 0) + 2;
-      const dirty = lb.clone();
-      dirty.setValue(lb.x1, lb.y1, lb.x2, lb.y2 + expand);
-      dirty.transformWithMatrix(gtm);
-      if (!dirty.empty()) stage.dirty(dirty);
-    });
-  }
+interface EditStyleValue {
+  value: TYPES.FieldData;
+  interactive: boolean;
+  measuring: boolean;
+  edited: boolean;
+  maxLineWidth: number;
+  lineHeight: number;
 }
 
-function EditStyleGroup({ attribute }: { attribute: { group: IGroup }; children?: any }): any {
-  return attribute.group;
+interface EditStyleOptions {
+  cellInfo: TYPES.CustomRenderFunctionArg;
+  graphicSize?: number;
+  renderValue: (args: EditStyleValue) => IGraphic;
 }
 
-type EditStyleProps = {
-  attribute: { cellInfo?: TYPES.CustomRenderFunctionArg; options?: SelectProps['options'] };
-  children?: any;
-};
-
-function getCellMetrics(cellInfo?: TYPES.CustomRenderFunctionArg) {
-  if (!cellInfo) {
-    return { fontSize: 14, fontFamily: undefined, lineHeight: 14, padding: toBoxArray(0) };
-  }
-  const { col, row, table } = cellInfo;
+export function createEditStyleGraphic({ cellInfo, graphicSize, renderValue }: EditStyleOptions): IGroup {
+  const { col, row, table, rect, editStyleInfo } = cellInfo;
   const style = table._getCellStyle(col, row);
-  const fontSize: number = getProp('fontSize', style, col, row, table) ?? 14;
-  return {
-    fontSize,
-    fontFamily: getProp('fontFamily', style, col, row, table),
-    lineHeight: calculateLineHeight(getProp('lineHeight', style, col, row, table), fontSize) ?? fontSize,
-    padding: toBoxArray<number>(getProp('padding', style, col, row, table) ?? 0)
-  };
-}
-
-export function computeExpectedHeight(
-  cellInfo: TYPES.CustomRenderFunctionArg,
-  userIconProps: { size?: number } = {},
-  isIcon = false
-): number {
-  const cellHeight = cellInfo.rect?.height ?? 0;
-  const info = cellInfo.editStyleInfo;
-  if (!info) return cellHeight;
-
-  const { lineHeight, padding: [top, , bottom] } = getCellMetrics(cellInfo);
-  const height = getEditStyleContentHeight(isIcon ? userIconProps.size ?? ICON_DEFAULT_SIZE : lineHeight, info.lineCount);
-  return info.lineCount === 2 ? height + top + bottom : Math.max(cellHeight, height + top + bottom);
-}
-
-function muteIcon(group: IGroup): void {
-  const mute = (graphic: IGraphic) => {
-    graphic.setAttributes({ cursor: 'default', pickable: false });
-  };
-  mute(group);
-  group.forEachChildren(mute);
-  // Iconfont paths can arrive after the group has been created.
-  const add = group.add.bind(group);
-  group.add = (graphic) => {
-    mute(graphic as IGraphic);
-    return add(graphic);
-  };
-}
-
-export function EditStyle({ attribute, children }: EditStyleProps): any {
-  const { cellInfo, options } = attribute;
-  const info = cellInfo?.editStyleInfo;
-  const { fontSize, fontFamily, lineHeight, padding: [top, right, bottom, left] } = getCellMetrics(cellInfo);
-  const width = cellInfo?.rect?.width ?? 0;
-  const height = cellInfo?.rect?.height ?? 0;
-  if (!info) {
-    if (left <= 0) {
-      return <Cell attribute={{ cellInfo }}>{children}</Cell>;
-    }
-    const group = graphicCreator.group({
-      x: left,
-      y: top,
-      width: Math.max(0, width - left - right),
-      height: Math.max(0, height - top - bottom),
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'flex-start'
-    });
-    return <EditStyleGroup attribute={{ group }}>{children}</EditStyleGroup>;
-  }
-
-  const childProps = children?.props ?? {};
-  const childAttributes = childProps.attribute ?? {};
-  const isIcon = children?.type === Icon;
-  const iconSize = isIcon ? childAttributes.size ?? ICON_DEFAULT_SIZE : undefined;
-  const measuring = cellInfo?.forComputation;
+  const [top, right, bottom, left] = toBoxArray<number>(getProp('padding', style, col, row, table) ?? 0);
+  const width = rect?.width ?? 0;
+  const height = rect?.height ?? 0;
+  const fontSize = graphicSize ?? getProp('fontSize', style, col, row, table) ?? 14;
+  const lineHeight = graphicSize ?? calculateLineHeight(getProp('lineHeight', style, col, row, table), fontSize) ?? fontSize;
+  const measuring = !!cellInfo.forComputation;
   const group = graphicCreator.group({ width, height });
-  const renderValue = (value: TYPES.FieldData, role: EditStyleValueRole): IGraphic => {
-    const option = options?.find(item => item.value === value);
-    const displayValue = option ? option.label : value;
-    const isPrevious = role === 'previous';
-    if (isIcon) {
-      const icon = Icon({
-        attribute: {
-          type: displayValue,
-          size: iconSize,
-          color: childAttributes.color,
-          hoverColor: measuring ? undefined : childAttributes.hoverColor,
-          activeColor: measuring ? undefined : childAttributes.activeColor
-        }
-      }) as unknown as IGroup;
-      icon.setAttribute('x', left);
-      if (isPrevious && !measuring) muteIcon(icon);
-      return icon;
-    }
+  const maxLineWidth = Math.max(0, width - left - right);
 
-    const text = graphicCreator.text({
-      ...childAttributes,
-      ...(isPrevious ? { cursor: 'default' } : {}),
-      text: String(displayValue ?? ''),
-      x: left,
-      fontSize,
-      fontFamily,
-      lineHeight,
-      textBaseline: 'top',
-      textAlign: 'left',
-      maxLineWidth: Math.max(0, width - left - right),
-      heightLimit: -1,
-      whiteSpace: 'no-wrap',
-      lineClamp: undefined
+  const createValue = (value: TYPES.FieldData, interactive: boolean) => {
+    const graphic = renderValue({
+      value,
+      interactive: interactive && !measuring,
+      measuring,
+      edited: !!editStyleInfo,
+      maxLineWidth,
+      lineHeight
     });
-    if (!isPrevious && !measuring) {
-      let hasListeners = false;
-      for (const key of Object.keys(childProps)) {
-        const event = REACT_TO_CANOPUS_EVENTS[key];
-        if (event && typeof childProps[key] === 'function') {
-          text.on(event, childProps[key]);
-          hasListeners = true;
-        }
-      }
-      if (hasListeners) keepUnderlineVisible(text);
-    }
-    return text;
+    graphic.setAttribute('x', left);
+    return graphic;
   };
 
-  const { first, second } = appendEditStyleGraphics(group, info, renderValue);
-  layoutEditStyleGraphics(height, first, second, iconSize ?? lineHeight);
-  const struckGraphic = second ?? (info.isDeletion ? first : undefined);
-  if (struckGraphic && !measuring) {
-    updateEditStyleStrikethrough(group, struckGraphic, info.decorationColor, iconSize);
+  if (!editStyleInfo) {
+    const graphic = createValue(cellInfo.value, true);
+    group.appendChild(graphic);
+    layoutEditStyleGraphics(height - top - bottom, graphic, undefined, lineHeight);
+    graphic.setAttribute('y', (graphic.attribute.y ?? 0) + top);
+    return group;
   }
+
+  const { first, second } = appendEditStyleGraphics(group, editStyleInfo, (value, role) =>
+    createValue(value, role !== 'previous')
+  );
+  layoutEditStyleGraphics(height, first, second, lineHeight);
+  const struckGraphic = second ?? (editStyleInfo.isDeletion ? first : undefined);
+  if (struckGraphic && !measuring) {
+    updateEditStyleStrikethrough(group, struckGraphic, editStyleInfo.decorationColor, graphicSize);
+  }
+  return group;
+}
+
+function EditStyleGroup({ attribute }: { attribute: { group: IGroup } }): ReactElement {
+  return attribute.group as unknown as ReactElement;
+}
+
+export default function EditStyle({
+  attribute: { cellInfo, options },
+  children
+}: {
+  attribute: { cellInfo: TYPES.CustomRenderFunctionArg; options?: readonly { value?: unknown; label?: unknown }[] };
+  children: ReactElement<{ attribute: IconProps }, typeof Icon>;
+}): ReactElement {
+  const icon = children.props.attribute;
+  const group = createEditStyleGraphic({
+    cellInfo,
+    graphicSize: icon.size ?? ICON_DEFAULT_SIZE,
+    renderValue: ({ value, interactive, measuring, edited }) => {
+      const type =
+        !edited && icon.type !== undefined
+          ? icon.type
+          : String(options?.find(option => option.value === value)?.label ?? value ?? '');
+      return createIconGraphic({ ...icon, type }, { interactive, measuring });
+    }
+  });
+  // VTable decodes JSX children into graphics. The source Icon describes each row, so pass only the populated group.
   return <EditStyleGroup attribute={{ group }} />;
 }
-
-export default Object.assign(EditStyle, { computeExpectedHeight });

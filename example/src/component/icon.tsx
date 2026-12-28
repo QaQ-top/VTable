@@ -20,34 +20,10 @@ interface IconEntry {
   multiColor: boolean;
 }
 
-const ICON_MAP: Record<string, IconEntry> = {};
+const ICON_MAP: Record<string, IconEntry> = Object.create(null);
 let readyPromise: Promise<void> | null = null;
-
-// iconfont 加载完成订阅：调用方在订阅里调 stage.renderNextFrame() 等重绘动作。
+let fontReady = false;
 const iconReadyListeners = new Set<() => void>();
-function notifyReady() {
-  iconReadyListeners.forEach(cb => cb());
-}
-
-/**
- * 订阅 iconfont 加载完成。返回取消订阅函数。
- * 调用时已加载则下一微任务触发一次；未加载则在加载完成时同步触发。
- */
-function onIconfontReady(cb: () => void): () => void {
-  if (Object.keys(ICON_MAP).length > 0) {
-    Promise.resolve().then(cb);
-    return () => undefined;
-  }
-  iconReadyListeners.add(cb);
-  return () => {
-    iconReadyListeners.delete(cb);
-  };
-}
-
-// 已订阅的 group → 取消订阅函数。WeakMap 随 group 被 GC 自动清理，
-// 避免 cell 销毁后脏订阅堆积。同一 group 二次进入 Icon 渲染时直接复用旧订阅，
-// 不会重复 add 进 iconReadyListeners。
-const subscribedGroups = new WeakMap<IGroup, () => void>();
 
 function parseIconfontJs(js: string): void {
   const re = /<symbol[^>]*\bid="([^"]+)"[^>]*\bviewBox="([^"]+)"[^>]*>([\s\S]*?)<\/symbol>/g;
@@ -71,13 +47,20 @@ function parseIconfontJs(js: string): void {
 }
 
 function loadIconfont(url: string = '/font/iconfont.js'): Promise<void> {
-  if (Object.keys(ICON_MAP).length > 0) return Promise.resolve();
+  if (fontReady) return Promise.resolve();
   if (readyPromise) return readyPromise;
   readyPromise = fetch(url)
-    .then(r => r.text())
+    .then(response => {
+      if (!response.ok) throw new Error(`Iconfont request failed: ${response.status}`);
+      return response.text();
+    })
     .then(text => {
       parseIconfontJs(text);
-      notifyReady();
+      fontReady = Object.keys(ICON_MAP).length > 0;
+      if (!fontReady) throw new Error('No icons found in iconfont');
+      const listeners = [...iconReadyListeners];
+      iconReadyListeners.clear();
+      listeners.forEach(render => render());
     })
     .catch(err => {
       readyPromise = null;
@@ -88,18 +71,18 @@ function loadIconfont(url: string = '/font/iconfont.js'): Promise<void> {
 
 // 监听 iconfont 加载完成（已加载时立即 true）
 export function useIconfontReady(url?: string | boolean): boolean {
-  const [ready, setReady] = useState(Object.keys(ICON_MAP).length > 0);
+  const [ready, setReady] = useState(fontReady);
   useEffect(() => {
     let cancelled = false;
     if (url) {
       loadIconfont(typeof url === 'string' ? url : undefined).then(() => {
-        if (!cancelled) setReady(true);
+        if (!cancelled) setReady(fontReady);
       });
     }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [url]);
   return ready;
 }
 
@@ -135,92 +118,74 @@ export interface IconProps {
   onHover?: (hovered: boolean) => void;
 }
 
-export default function Icon({ attribute: opts }: { attribute: IconProps }): ReactElement | null {
-  const type = opts.type;
-  const entry = type ? ICON_MAP[type] : undefined;
-  const size = opts.size ?? ICON_DEFAULT_SIZE;
-  const userColor = opts.color;
-  const hoverColor = opts.hoverColor;
-  const activeColor = opts.activeColor;
-  const scale = size / VIEWBOX_SIZE;
-  const cursor = opts.onClick || opts.onHover || hoverColor || activeColor ? 'pointer' : undefined;
-  const group = graphicCreator.group?.({
-    width: size,
-    height: size,
-    cursor
-  }) as IGroup | undefined;
+export function createIconGraphic(
+  { type, size = ICON_DEFAULT_SIZE, color, hoverColor, activeColor, onClick, onHover }: IconProps,
+  { interactive = true, measuring = false }: { interactive?: boolean; measuring?: boolean } = {}
+): IGroup {
+  const cursor = interactive && (onClick || onHover || hoverColor || activeColor) ? 'pointer' : undefined;
+  const pickable = interactive && !measuring;
+  const group = graphicCreator.group({ width: size, height: size, cursor, pickable, childrenPickable: pickable });
+  if (!type || measuring) return group;
 
-  const fillGroup = (entry: IconEntry) => {
-    if (!group?.add) return;
-    for (const p of entry.paths) {
-      // 多色保留每个 path 自己的 fill，单色统一用 userColor 覆盖
-      const fill = entry.multiColor
-        ? p.fill ?? ICON_DEFAULT_COLOR
-        : userColor ?? p.fill ?? ICON_DEFAULT_COLOR;
-      const child = graphicCreator.path?.({
-        path: p.d,
+  let drawn = false;
+  const drawIcon = () => {
+    const entry = ICON_MAP[type];
+    if (drawn || !entry) return;
+    drawn = true;
+
+    const scale = size / VIEWBOX_SIZE;
+    const idleColor = color ?? entry.paths[0].fill ?? ICON_DEFAULT_COLOR;
+    for (const path of entry.paths) {
+      group.appendChild(graphicCreator.path({
+        path: path.d,
         scaleX: scale,
         scaleY: scale,
-        fill,
-        cursor
-      });
-      if (child) group.add(child);
+        fill: entry.multiColor ? path.fill ?? ICON_DEFAULT_COLOR : idleColor,
+        cursor,
+        pickable
+      }));
     }
-  };
 
-  // 延迟到回调里取 children：group.add 完子 path 后引用才稳定
-  const getChildren = () => (group?.children || []) as IGraphic[];
-  // 回调时刻查 entry：闭包里的 entry 是首次渲染时的快照，iconfont 异步加载时不准
-  const getEntry = () => (type ? ICON_MAP[type] : undefined);
-  // 单色图标的默认色：未 hover、未 active 时各 path 共用的基准色
-  const idleColor = () => userColor ?? getEntry()?.paths[0]?.fill ?? ICON_DEFAULT_COLOR;
-
-  // 多色图标不响应交互染色，单色图标全部 path 同步改色
-  const applyColor = (color: string) => {
-    if (getEntry()?.multiColor) return;
-    const children = getChildren();
-    children.forEach(c => c.setAttribute('fill', color));
+    if (interactive) {
+      if (onClick) group.addEventListener('click', onClick);
+      const canRecolor = !entry.multiColor && (hoverColor || activeColor);
+      if (canRecolor || onHover) {
+        let hovered = false;
+        const setColor = (fill: string) => {
+          group.forEachChildren(child => (child as IGraphic).setAttribute('fill', fill));
+          group.stage?.renderNextFrame();
+        };
+        group.addEventListener('mouseenter', () => {
+          hovered = true;
+          if (canRecolor && hoverColor) setColor(hoverColor);
+          onHover?.(true);
+        });
+        group.addEventListener('mouseleave', () => {
+          hovered = false;
+          if (canRecolor) setColor(idleColor);
+          onHover?.(false);
+        });
+        if (canRecolor && activeColor) {
+          group.addEventListener('mousedown', () => setColor(activeColor));
+          group.addEventListener('mouseup', () => setColor((hovered && hoverColor) || idleColor));
+        }
+      }
+    }
     group.stage?.renderNextFrame();
   };
 
-  let hovered = false;
-
-  group.addEventListener?.('mouseenter', () => {
-    hovered = true;
-    if (hoverColor) applyColor(hoverColor);
-    opts.onHover?.(true);
-  });
-  group.addEventListener?.('mouseleave', () => {
-    hovered = false;
-    if (hoverColor) applyColor(idleColor());
-    opts.onHover?.(false);
-  });
-  group.addEventListener?.('mousedown', () => {
-    if (activeColor) applyColor(activeColor);
-  });
-  group.addEventListener?.('mouseup', () => {
-    // 释放后回到 hover 或 idle
-    if (activeColor) applyColor(hovered && hoverColor ? hoverColor : idleColor());
-  });
-
-  group.addEventListener?.('click', e => opts.onClick?.(e));
-
-  if (!entry) {
-    if (group && !subscribedGroups.has(group)) {
-      const unsubscribe = onIconfontReady(() => {
-        const loaded = type ? ICON_MAP[type] : undefined;
-        if (loaded) {
-          fillGroup(loaded);
-          group.stage?.renderNextFrame();
-        }
-        // 一次性事件：触发后立即退订
-        unsubscribe();
-      });
-      subscribedGroups.set(group, unsubscribe);
-    }
-  } else {
-    fillGroup(entry);
+  drawIcon();
+  if (!drawn && !fontReady) {
+    group.onSetStage((_, stage) => {
+      iconReadyListeners.delete(drawIcon);
+      if (!stage || drawn) return;
+      if (fontReady) drawIcon();
+      else iconReadyListeners.add(drawIcon);
+    });
   }
+  return group;
+}
 
-  return (group as unknown as ReactElement) ?? null;
+export default function Icon({ attribute }: { attribute: IconProps }): ReactElement {
+  return createIconGraphic(attribute) as unknown as ReactElement;
 }
