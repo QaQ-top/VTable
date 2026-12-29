@@ -1,5 +1,6 @@
 import {
   appendEditStyleGraphics,
+  getEditStyleContentHeight,
   layoutEditStyleGraphics,
   toBoxArray,
   updateEditStyleStrikethrough
@@ -54,18 +55,28 @@ export function createEditStyleGraphic({ cellInfo, graphicSize, renderValue }: E
     return graphic;
   };
 
+  const layout = (first: IGraphic, second?: IGraphic) => {
+    const getHeight = (graphic: IGraphic) => Math.max(
+      lineHeight, graphic.type === 'group' ? (graphic as IGroup).attribute.height ?? 0 : 0, graphic.AABBBounds.height()
+    );
+    const contentHeight = getHeight(first) + (second ? getHeight(second) + getEditStyleContentHeight(0, 2) : 0);
+    if (measuring) group.setAttribute('height', contentHeight + top + bottom);
+    layoutEditStyleGraphics(measuring ? contentHeight : Math.max(0, height - top - bottom), first, second, lineHeight);
+    first.setAttribute('y', (first.attribute.y ?? 0) + top);
+    if (second) second.setAttribute('y', (second.attribute.y ?? 0) + top);
+  };
+
   if (!editStyleInfo) {
     const graphic = createValue(cellInfo.value, true);
     group.appendChild(graphic);
-    layoutEditStyleGraphics(height - top - bottom, graphic, undefined, lineHeight);
-    graphic.setAttribute('y', (graphic.attribute.y ?? 0) + top);
+    layout(graphic);
     return group;
   }
 
   const { first, second } = appendEditStyleGraphics(group, editStyleInfo, (value, role) =>
     createValue(value, role === 'latest')
   );
-  layoutEditStyleGraphics(height, first, second, lineHeight);
+  layout(first, second);
   const struckGraphic = second ?? (editStyleInfo.isDeletion ? first : undefined);
   if (struckGraphic && !measuring) {
     updateEditStyleStrikethrough(group, struckGraphic, editStyleInfo.decorationColor, graphicSize);

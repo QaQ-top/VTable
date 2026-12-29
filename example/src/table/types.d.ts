@@ -73,6 +73,17 @@ export type VTableColumn<Row extends WholeRow> = {
   ) => VTable.TYPES.ICustomLayoutObj;
 } & Omit<ColumnsDefine[0], 'customLayout' | 'field' | 'editor'>;
 
+export interface MosaicOptions {
+  value: string | string[];
+  /** value mode requires independently authorized version values. */
+  scope: 'cell' | 'value';
+  color: string;
+  width: number;
+  height: number;
+}
+
+export type MosaicConfig = boolean | null | Partial<MosaicOptions>;
+
 /**
  * OnChainVTable 顶层 props。在 VTable 原生 options 基础上：
  * Omit columns/menu/tooltip/records（wrapper 二次加工），加 OnChain 专属字段
@@ -82,6 +93,8 @@ export interface OnChainVTableProps<Row extends WholeRow>
     BaseComponentProps {
   /** 行唯一键；构造时同步成 string 存到 ListTable.rowKey */
   rowKey: string | (() => string);
+  /** 默认启用，false/null 禁用，对象合并默认配置。 */
+  mosaic?: MosaicConfig;
   columns: VTableColumn<Row>[];
   /** 右键菜单 + 列头下拉菜单高亮配置 */
   menu?: Menu;

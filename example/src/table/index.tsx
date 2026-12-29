@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as VTable from '@visactor/vtable';
-import type { OnChainVTableProps, VTableColumn } from './types';
+import type { MosaicConfig, OnChainVTableProps, VTableColumn } from './types';
 import type { WholeRow } from './feature/types';
 import type { ITextStyleOption } from '@visactor/vtable/es/ts-types';
 import { ListTable } from './ListTable';
@@ -10,6 +10,10 @@ import { generateFillHandle, generateTooltip, rightClickMenu, VTableFeatureUtils
 import { omit } from 'lodash';
 import { useIconfontReady } from '../component';
 import { generateSecureUUID } from 'onchain-utility';
+import { renderMosaic, resolveMosaic } from './feature/mosaic';
+import { dealWithCustom, decodeReactDom } from '@visactor/vtable/es/scenegraph/component/custom';
+import { graphicCreator } from '@visactor/vtable/es/vrender';
+import type { IGraphic, IGroup } from '@visactor/vtable/es/vrender';
 
 type ParametersOne<T extends (args: any) => any> = T extends (args: infer P) => any ? P : never;
 type Column = VTable.ColumnsDefine[0];
@@ -17,25 +21,60 @@ type Column = VTable.ColumnsDefine[0];
 export function generateColumns<Row extends WholeRow>({
   namespace,
   propsColumns,
-  cellStyles
+  cellStyles,
+  mosaic
 }: {
   namespace: string;
   propsColumns: VTableColumn<Row>[];
   cellStyles?: ITextStyleOption;
+  mosaic?: MosaicConfig;
 }): Column[] {
+  const mosaicOptions = resolveMosaic(mosaic);
   const columns: Column[] = (propsColumns || []).map<Column>(i => {
     const Render = i.render;
     const item = i as unknown as Column;
-    const customLayout: Column['customLayout'] = Render
-      ? params => {
-          const { table, col, row } = params;
-          const range = table.getCellRange(col, row);
-          // 分组标题行跨列合并时跳过 render，让 VTable 画默认 groupTitle
-          return range.start.col === range.end.col
-            ? Render.call(null, VTable, params)
-            : { rootContainer: null, renderDefault: true };
+    const customLayout: Column['customLayout'] = Render || mosaicOptions ? params => {
+      const { table, col, row } = params;
+      if (mosaicOptions && (table as ListTable<Row>).isMosaicCell(col, row)) {
+        return renderMosaic(params, mosaicOptions, Render && ((value, lineHeight) => {
+          const rect = params.rect && { ...params.rect, height: lineHeight, bottom: params.rect.top + lineHeight };
+          const result = Render.call(null, VTable, { ...params, rect, value, dataValue: value, editStyleInfo: undefined });
+          let graphic = result?.rootContainer ? decodeReactDom(result.rootContainer, table.animationManager.timeline) as IGraphic : undefined;
+          // The single-value EditStyle/Link wrapper contains one actual value graphic.
+          if (graphic?.type === 'group') {
+            const group = graphic as IGroup;
+            const { x, y, scaleX, scaleY, angle, fill, stroke, clip } = group.attribute;
+            const children = group.getChildren();
+            if (children.length === 1 && !x && !y && (scaleX ?? 1) === 1 && (scaleY ?? 1) === 1 &&
+                !angle && !fill && !stroke && !clip) graphic = children[0] as IGraphic;
+          }
+          return graphic;
+        }));
+      }
+      if (Render) {
+        const range = table.getCellRange(col, row);
+        if (range.start.col === range.end.col) return Render.call(null, VTable, params);
+      } else {
+        const customRender = table.getCustomRender(col, row);
+        if (customRender) {
+          const result = typeof customRender === 'function' ? customRender(params) : customRender;
+          if (result) {
+            if (params.forComputation) {
+              return {
+                rootContainer: graphicCreator.group({ width: result.expectedWidth ?? 0, height: result.expectedHeight ?? 0 }),
+                renderDefault: result.renderDefault
+              };
+            }
+            const { elementsGroup, renderDefault } = dealWithCustom(
+              undefined, result, col, row, params.rect?.width ?? 0, params.rect?.height ?? 0,
+              false, table.isAutoRowHeight(row), [0, 0, 0, 0], undefined, table
+            );
+            return { rootContainer: elementsGroup, renderDefault };
+          }
         }
-      : undefined;
+      }
+      return { rootContainer: null, renderDefault: true };
+    } : undefined;
     const style: Required<Column>['style'] = styleArg => {
       return Object.assign({}, cellStyles, VTableFeatureUtils.getSuspectedFnValue(i.style, styleArg));
     };
@@ -64,8 +103,8 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
   const [uuid] = useState(generateSecureUUID);
   const namespace = useMemo(() => VTableFeatureUtils.getSuspectedFnValue(props.namespace, undefined) || uuid, []);
   const columns = useMemo(
-    () => generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles }),
-    [namespace, props.columns, props.cellStyles]
+    () => generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles, mosaic: props.mosaic }),
+    [namespace, props.columns, props.cellStyles, props.mosaic]
   );
   const applied = useRef<{ table: ListTable<Row>; columns: Column[]; records: typeof props.records } | null>(null);
   useEffect(() => {
@@ -118,6 +157,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
   useEffect(() => {
     const current = applied.current;
     if (current && current.columns !== columns) {
+      current.table.correctOptions.mosaic = resolveMosaic(props.mosaic);
       current.table.updateColumns(columns);
       current.columns = columns;
     }

@@ -4,24 +4,28 @@ import {
   TableEventHandlersEventArgumentMap,
   TableEventHandlersReturnMap,
 } from '@visactor/vtable/es/ts-types';
-import { CustomEvent, CustomEventName, OnChainVTableProps } from './types';
+import { CustomEvent, CustomEventName, MosaicOptions, OnChainVTableProps } from './types';
 import { VTableFeatureUtils } from './feature';
-import type { CustomEditor } from './editor';
+import { matchesMosaicValue, resolveMosaic } from './feature/mosaic';
+import type { CustomEditor, SelectEditor } from './editor';
 import { WholeRow } from './feature/types';
 import type { ReactNode } from 'react';
+import type { IEditor } from '@visactor/vtable-editors';
+import { getEditStyleFieldEntry } from '@visactor/vtable/es/data/DataSource';
 
 
 type Options<Row extends WholeRow> = ListTableConstructorOptions &
-  Pick<OnChainVTableProps<Row>, 'rowKey' | 'namespace' | 'extra' | 'cellStyles'>;
+  Pick<OnChainVTableProps<Row>, 'rowKey' | 'namespace' | 'extra' | 'cellStyles' | 'mosaic'>;
 
 export class ListTable<Row extends WholeRow> extends BasicsListTable {
   readonly rowKey: string;
   readonly namespace: string;
+  private mosaicEditorGuards?: WeakMap<IEditor, IEditor>;
   /** OnChainVTable 提供的 content setter；editor/tooltip 调它把 ReactNode 塞进 OnChainVTable 的 React 树触发 createPortal */
   setPortalContent?: (target: HTMLElement | null, content: ReactNode | null) => void;
 
   get correctOptions() {
-    return this.options as Options<Row>;
+    return this.options as Omit<Options<Row>, 'mosaic'> & { mosaic?: MosaicOptions };
   }
 
   override get records(): Row[] {
@@ -37,7 +41,7 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   constructor(container: HTMLElement, options: Options<Row>) {
-    super(container, options);
+    super(container, { ...options, mosaic: resolveMosaic(options.mosaic) } as Options<Row>);
     this.rowKey = typeof options.rowKey == 'function' ? options.rowKey() : options.rowKey;
     this.namespace = typeof options.namespace == 'function' ? options.namespace() : options.namespace!;
   }
@@ -57,6 +61,55 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     return Array(param)
       .fill(null)
       .map(() => Object.assign({ [this.rowKey]: `${Date.now()}-${Math.random()}` }, ...keyValues));
+  }
+
+  isMosaicValue(value: unknown): boolean {
+    return matchesMosaicValue(value, this.correctOptions.mosaic?.value);
+  }
+
+  /** 马赛克占位符不参与正常的编辑、格式化及新旧值对比。 */
+  override getCellOriginValue(col: number, row: number) {
+    const value = super.getCellOriginValue(col, row);
+    if (!this.correctOptions.mosaic || this.isMosaicValue(value) || !this.options.editStyle || col < 0 || row < 0 ||
+        this.getCellLocation(col, row) !== 'body' || this.isSeriesNumber(col, row)) {
+      return value;
+    }
+    const field = this.getBodyColumnDefine(col, row)?.field;
+    if (field == null) return value;
+    const record = this.getCellOriginRecord(col, row);
+    const { latest, saved } = this.options.editStyle;
+    const marker = [
+      this.getCellEditStyleOriginalValue(col, row),
+      latest ? getEditStyleFieldEntry(record?.[latest], field)?.value : undefined,
+      saved ? getEditStyleFieldEntry(record?.[saved], field)?.value : undefined
+    ].find(candidate => this.isMosaicValue(candidate));
+    return marker ?? value;
+  }
+
+  isMosaicCell(col: number, row: number) {
+    return !!this.correctOptions.mosaic && col >= 0 && row >= 0 && col < this.colCount && row < this.rowCount &&
+      this.getCellLocation(col, row) === 'body' && !this.isSeriesNumber(col, row) &&
+      this.isMosaicValue(this.getCellOriginValue(col, row));
+  }
+
+  override getCellValue(col: number, row: number, skipCustomMerge?: boolean) {
+    return this.isMosaicCell(col, row) ? this.getCellOriginValue(col, row) : super.getCellValue(col, row, skipCustomMerge);
+  }
+
+  override getCellType(col: number, row: number) {
+    return this.isMosaicCell(col, row) ? 'text' as const : super.getCellType(col, row);
+  }
+
+  override isHasEditorDefine(col: number, row: number) {
+    return !this.isMosaicCell(col, row) && super.isHasEditorDefine(col, row);
+  }
+
+  override getCopyValue(getCellValueFunction?: (col: number, row: number) => string | number): string | null {
+    if (!this.correctOptions.mosaic) return super.getCopyValue(getCellValueFunction);
+    return super.getCopyValue((col, row) => {
+      if (this.isMosaicCell(col, row)) return '';
+      return getCellValueFunction ? getCellValueFunction(col, row) : this.getCellValue(col, row);
+    });
   }
 
   override setRecords(records: Row[]) {
@@ -108,7 +161,7 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   private async validateCandidate(col: number, row: number, value: string | number | null) {
-    if (col < 0 || row < 0 || col >= this.colCount || row >= this.rowCount || !this.isHasEditorDefine(col, row)) {
+    if (this.isMosaicValue(value) || col < 0 || row < 0 || col >= this.colCount || row >= this.rowCount || !this.isHasEditorDefine(col, row)) {
       return false;
     }
     const editor = this.getEditor(col, row);
@@ -153,7 +206,38 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     await super.changeCellValues(startCol, startRow, values, true, true, false, () => this.dataSource !== dataSource || this.dataSource.source !== source);
   }
 
+  getEditorDisplayOptions(col: number, row: number) {
+    if (this.correctOptions.mosaic?.scope !== 'value') return undefined;
+    const editor = super.getEditor(col, row) as SelectEditor<Row>;
+    return editor?.options?.props?.options;
+  }
+
   override getEditor<T extends React.FC>(col: number, row: number): CustomEditor<T, Row> {
-    return super.getEditor(col, row) as any;
+    if (this.isMosaicCell(col, row)) return undefined;
+    const editor = super.getEditor(col, row);
+    if (!editor || !this.correctOptions.mosaic || (editor as CustomEditor<T, Row>).customValidation) {
+      return editor as any;
+    }
+
+    // Native editors may omit validateValue. Guard their candidate values without modifying the shared editor.
+    const guards = this.mosaicEditorGuards ??= new WeakMap();
+    let guarded = guards.get(editor);
+    if (!guarded) {
+      const validate: NonNullable<IEditor['validateValue']> = (...args) => {
+        const value = args.length ? args[0] : editor.getValue?.();
+        const position = args[2];
+        if (this.isMosaicValue(value) || (position && this.isMosaicCell(position.col, position.row))) return false;
+        return editor.validateValue?.apply(editor, args) ?? true;
+      };
+      guarded = new Proxy(editor, {
+        get(target, key) {
+          if (key === 'validateValue') return validate;
+          const value = Reflect.get(target, key, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        }
+      });
+      guards.set(editor, guarded);
+    }
+    return guarded as any;
   }
 }

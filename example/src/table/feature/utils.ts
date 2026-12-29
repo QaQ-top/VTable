@@ -84,7 +84,9 @@ export class VTableFeatureUtils {
     if (field && cache.has(field)) {
       return cache.get(field)!;
     }
-    const options = (table.getEditor(col, row) as SelectEditor<Row>)?.options?.props?.options || [];
+    const options = (table.correctOptions.mosaic?.scope === 'value' && table.isMosaicCell(col, row)
+        ? table.getEditorDisplayOptions(col, row)
+        : (table.getEditor(col, row) as SelectEditor<Row>)?.options?.props?.options) || [];
     if (field) {
       cache.set(field, options);
     }

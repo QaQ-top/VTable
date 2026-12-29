@@ -29,7 +29,7 @@ const records = [
     230517143221041: '-0.605',
     latestValue: {
       230517143221027: 'DA-2026-236570',
-      230517143221030: 'JM-15581',
+      230517143221030: '~#~',
       altIcons: '1'
     }
   },
@@ -47,17 +47,17 @@ const records = [
     230517143221041: '6.475',
     latestValue: {
       230517143221032: 'Office Supplies ++++',
-      altIcons: '1'
+      altIcons: '~#~'
     },
     savedValue: {
       230517143221032: 'Office Supplies ++++',
       230517143221041: 45.3,
       230517143221024: '',
-      230517143221027: 'CA-2018-115427'
+      230517143221027: '~#~'
     }
   },
   {
-    230517143221027: 'CA-2018-115427',
+    230517143221027: '~#~',
     230517143221030: 'EB-13975',
     230517143221032: 'Cardinal Slant-D Ring Binder, Heavy Gauge Vinyl',
     230517143221023: 'Office Supplies',
@@ -70,6 +70,7 @@ const records = [
     230517143221041: '4.519',
     latestValue: {
       230517143221027: null,
+      altIcons: null,
       230517143221032: 'Cardinal Slant-D Ring Binder',
       230517143221040: 6.45,
       230517143221042: 9
@@ -88,7 +89,9 @@ const records = [
     230517143221040: '52.776',
     230517143221041: '19.791',
     latestValue: {
-      230517143221032: ''
+      230517143221027: '~#~',
+      230517143221032: '',
+      altIcons: '~#~'
     }
   },
   {
@@ -105,8 +108,8 @@ const records = [
     230517143221041: '2.728'
   },
   {
-    230517143221027: 'CA-2018-143259',
-    230517143221030: 'PO-18865',
+    230517143221027: '~#~',
+    230517143221030: '~#~',
     230517143221032: 'Bush Westfield Collection Bookcases, Fully Assembled',
     230517143221023: 'Furniture',
     230517143221034: 'Bookcases',
@@ -115,7 +118,8 @@ const records = [
     230517143221029: '2018-12-30',
     230517143221042: '4',
     230517143221040: '323.136',
-    230517143221041: '12.118'
+    230517143221041: '12.118',
+    latestValue: { 230517143221027: 'CA-2018-143259', 230517143221030: 'PO-18865', altIcons: '3' }
   },
   {
     230517143221027: 'CA-2018-126221',
@@ -291,7 +295,8 @@ const records = [
     ...i,
     id: String(idx),
     // 单色 icon-front-frameworkupdate（无 fill，走 opts.fill） / 多色 icon-front-word（蓝底白字蓝字）
-    altIcons: idx % 2 === 0 ? '2' : '3'
+    altIcons: idx === 1 ? null : idx === 2 || idx === 4 || idx === 5 ? '~#~' : idx % 2 === 0 ? '2' : '3',
+    ...(idx === 4 ? { 230517143221027: '~#~', 230517143221030: '~#~', 230517143221037: '~#~' } : {})
   };
 });
 
@@ -389,6 +394,7 @@ const columns: VTableColumn<Record>[] = [
     title: 'Status Icon',
     width: 120,
     minWidth: 120,
+    style: { padding: [4, 5, 4, 5] },
     editor: ({ table }) =>
       new SelectEditor(table, {
         props: {
@@ -622,6 +628,7 @@ export const ListTableDemo: React.FC = () => {
   };
 
   const baseProps = {
+    mosaic: { value: '~#~', scope: 'value' },
     widthMode: 'adaptive',
     heightMode: 'autoHeight',
     defaultRowHeight: 30,
