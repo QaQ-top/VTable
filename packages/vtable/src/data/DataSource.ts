@@ -133,7 +133,7 @@ function isRecordContainer(value: unknown): value is Record<PropertyKey, any> {
 
 /** 从 record 上读 editStyle 代理值（latest > saved）。
  * 命中返回 { value }（value 可为 undefined / null，代表显式清空），未命中返回 undefined */
-function getEditStyleFieldValue(
+export function getEditStyleFieldValue(
   record: any,
   field: FieldDef | FieldFormat | number,
   editStyle: EditStyleOption | undefined
@@ -359,7 +359,8 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     pagination?: IPagination,
     columns?: ColumnsDefine,
     rowHierarchyType?: 'grid' | 'tree',
-    hierarchyExpandLevel?: number
+    hierarchyExpandLevel?: number,
+    protected editStyle?: EditStyleOption
   ) {
     super();
     this.addRecordRule = dataConfig?.addRecordRule || 'Object';
@@ -495,6 +496,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
             aggregationFun: (item as CustomAggregation).aggregationFun
           });
 
+          aggregator.resolveFieldValue = this.editStyle ? record => this.getEffectiveAggregationValue(record, field as string) : undefined;
           this.fieldAggregators.push(aggregator);
 
           if (!(column as any).vtable_aggregator) {
@@ -510,6 +512,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
           aggregationFun: (aggregation as CustomAggregation).aggregationFun
         });
 
+        aggregator.resolveFieldValue = this.editStyle ? record => this.getEffectiveAggregationValue(record, field as string) : undefined;
         this.fieldAggregators.push(aggregator);
         (column as any).vtable_aggregator = aggregator;
       }
@@ -577,6 +580,11 @@ export class DataSource extends EventTarget implements DataSourceAPI {
       }
     }
     return filteredRecords;
+  }
+
+  private getEffectiveAggregationValue(record: any, field: FieldDef) {
+    const hit = getEditStyleFieldValue(record, field, this.editStyle);
+    return hit === undefined ? getRecordFieldValue(record, field) : hit.value;
   }
 
   processRecord(record: any) {
@@ -1797,11 +1805,20 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     row?: number,
     table?: BaseTableAPI
   ): FieldData {
-    const editStyleHit = getEditStyleFieldValue(record, field, table?.options?.editStyle);
+    const editStyle = table?.options?.editStyle ?? this.editStyle;
+    const editStyleHit = getEditStyleFieldValue(record, field, editStyle);
     if (editStyleHit !== undefined) {
       return editStyleHit.value;
     }
-    return getField(record, field, col, row, table, (val: any) => {
+    const effectiveRecord = editStyle && typeof field === 'function' && isRecordContainer(record) && !isPromise(record)
+      ? new Proxy(record, {
+          get(target, key, receiver) {
+            const hit = typeof key === 'string' ? getEditStyleFieldValue(target, key, editStyle) : undefined;
+            return hit === undefined ? Reflect.get(target, key, receiver) : hit.value;
+          }
+        })
+      : record;
+    return getField(effectiveRecord, field, col, row, table, (val: any) => {
       this.fieldPromiseCallBack(index, field, val);
     });
   }

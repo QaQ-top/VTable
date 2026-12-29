@@ -23,6 +23,7 @@ const getDefaultCellMenu = (field: string, row: number, col: number): VTable.TYP
 };
 
 let copyData: VTable.TYPES.CellInfo[][] = [];
+let pendingCut: { table: ListTable<any>; cells: { col: number; row: number; record: any; value: any }[] } | undefined;
 
 interface GenerateDropDownMenuParams<Row extends WholeRow> {
   tableInstance: ListTable<Row>;
@@ -35,18 +36,49 @@ const builtEvent: {
   ) => void;
 } = {
   [RightClickMenuKey.Copy]: (params, { tableInstance }) => {
+    pendingCut = undefined;
     copyData = tableInstance.getSelectedCellInfos() || [];
   },
-  [RightClickMenuKey.Paste]: (params, { tableInstance }) => {
+  [RightClickMenuKey.Paste]: async (params, { tableInstance }) => {
     const values = VTableFeatureUtils.getSelectedCellValue({
       tableInstance,
       selectCells: copyData,
       filter: cellInfo => cellInfo.cellLocation !== 'columnHeader'
     });
-    values.length && tableInstance.changeCellValidationValues(params.col, params.row, values);
+    if (!values.length) return;
+    const cut = pendingCut;
+    if (!cut) {
+      await tableInstance.changeCellValidationValues(params.col, params.row, values);
+      return;
+    }
+    const dataSource = tableInstance.dataSource;
+    const source = dataSource.source;
+    const results = await tableInstance.changeCellValues(
+      params.col, params.row, values, true, true, false,
+      () => pendingCut !== cut || tableInstance.dataSource !== dataSource || dataSource.source !== source
+    );
+    if (pendingCut !== cut || !values.every((row, i) => row.every((_, j) => results?.[i]?.[j] === true))) {
+      return;
+    }
+    pendingCut = undefined;
+    for (const cell of cut.cells) {
+      const { col, row, record, value } = cell;
+      const overlaps = cut.table === tableInstance && row >= params.row &&
+        row < params.row + values.length && col >= params.col && col < params.col + values[row - params.row].length;
+      if (!overlaps && !cut.table.isReleased && cut.table.getCellOriginRecord(col, row) === record &&
+        Object.is(cut.table.getCellOriginValue(col, row), value)) {
+        await cut.table.changeCellValidationValue(col, row, '');
+      }
+    }
   },
   [RightClickMenuKey.Shear]: (params, { tableInstance }) => {
-    copyData = VTableFeatureUtils.deleteSelectRange({ tableInstance });
+    copyData = tableInstance.getSelectedCellInfos() || [];
+    pendingCut = {
+      table: tableInstance,
+      cells: copyData.flat().filter(cell => cell.cellLocation === 'body').map(({ col, row, dataValue }) => ({
+        col, row, record: tableInstance.getCellOriginRecord(col, row), value: dataValue
+      }))
+    };
   },
   [RightClickMenuKey.Delete]: (params, { tableInstance }) => {
     const selectCells = tableInstance.getSelectedCellInfos() || [];

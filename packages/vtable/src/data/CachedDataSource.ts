@@ -3,6 +3,7 @@ import type { ListTableConstructorOptions } from '../ts-types';
 import {
   AggregationType,
   HierarchyState,
+  type EditStyleOption,
   type FieldData,
   type FieldDef,
   type IListTableDataConfig,
@@ -55,7 +56,8 @@ export class CachedDataSource extends DataSource {
     pagination?: IPagination,
     columns?: ColumnsDefine,
     rowHierarchyType?: 'grid' | 'tree',
-    hierarchyExpandLevel?: number
+    hierarchyExpandLevel?: number,
+    editStyle?: EditStyleOption
   ): CachedDataSource {
     return new CachedDataSource(
       {
@@ -72,7 +74,8 @@ export class CachedDataSource extends DataSource {
       pagination,
       columns,
       rowHierarchyType,
-      hierarchyExpandLevel
+      hierarchyExpandLevel,
+      editStyle
     );
   }
 
@@ -83,13 +86,14 @@ export class CachedDataSource extends DataSource {
     pagination?: IPagination,
     columns?: ColumnsDefine,
     rowHierarchyType?: 'grid' | 'tree',
-    hierarchyExpandLevel?: number
+    hierarchyExpandLevel?: number,
+    editStyle?: EditStyleOption
   ) {
     let _isGrouped;
     if (isArray(dataConfig?.groupByRules)) {
       _isGrouped = true;
     }
-    super(opt, dataConfig, pagination, columns, rowHierarchyType, hierarchyExpandLevel);
+    super(opt, dataConfig, pagination, columns, rowHierarchyType, hierarchyExpandLevel, editStyle);
     this._isGrouped = _isGrouped;
     this._recordCache = [];
     this._fieldCache = {};

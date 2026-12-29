@@ -42,6 +42,11 @@ export abstract class Aggregator implements IAggregator {
   changedValue?: any;
   children?: Aggregator[] = [];
   _formatedValue?: any;
+  resolveFieldValue?: (record: any) => any;
+
+  protected readFieldValue(record: any) {
+    return this.resolveFieldValue ? this.resolveFieldValue(record) : record[this.field as string];
+  }
 
   constructor(config: { key: string; field: string | string[]; formatFun?: any; isRecord?: boolean }) {
     this.key = config.key;
@@ -152,7 +157,7 @@ export class NoneAggregator extends Aggregator {
         this.children = [record];
       }
       if (this.field) {
-        this.fieldValue = record[this.field];
+        this.fieldValue = this.readFieldValue(record);
       }
     }
     this.clearCacheValue();
@@ -167,7 +172,7 @@ export class NoneAggregator extends Aggregator {
         this.children = this.children.filter(item => item !== record);
       }
       if (this.field && this.records.length) {
-        this.fieldValue = this.records[this.records.length - 1][this.field];
+        this.fieldValue = this.readFieldValue(this.records[this.records.length - 1]);
       }
     }
     this.clearCacheValue();
@@ -191,7 +196,7 @@ export class NoneAggregator extends Aggregator {
         });
       }
       if (this.field && this.records.length) {
-        this.fieldValue = this.records[this.records.length - 1][this.field];
+        this.fieldValue = this.readFieldValue(this.records[this.records.length - 1]);
       }
       this.clearCacheValue();
     }
@@ -231,7 +236,7 @@ export class CustomAggregator extends Aggregator {
           this.children.push(record);
         }
         if (this.field) {
-          this.values.push(...record.records.map((item: any) => item[this.field as string]));
+          this.values.push(...record.records.map((item: any) => this.readFieldValue(item)));
         }
         this.clearCacheValue();
         return;
@@ -248,7 +253,7 @@ export class CustomAggregator extends Aggregator {
         this.children.push(record);
       }
       if (this.field) {
-        this.values.push(record[this.field]);
+        this.values.push(this.readFieldValue(record));
       }
     }
     this.clearCacheValue();
@@ -272,7 +277,7 @@ export class CustomAggregator extends Aggregator {
         });
       }
       if (this.field && this.records.length) {
-        this.values = this.records.map(item => item[this.field]);
+        this.values = this.records.map(item => this.readFieldValue(item));
       }
       this.clearCacheValue();
     }
@@ -286,7 +291,7 @@ export class CustomAggregator extends Aggregator {
         this.children = this.children.filter(item => item !== record);
       }
       if (this.field && this.records.length) {
-        this.values = this.records.map(item => item[this.field]);
+        this.values = this.records.map(item => this.readFieldValue(item));
       }
     }
     this.clearCacheValue();
@@ -317,7 +322,7 @@ export class CustomAggregator extends Aggregator {
           this.records.push(...child.records);
         } else {
           const records = child.records;
-          this.values.push(...records.map(record => record[this.field as string]));
+          this.values.push(...records.map(record => this.readFieldValue(record)));
           this.records.push(...records);
         }
       });
@@ -449,8 +454,8 @@ export class SumAggregator extends Aggregator {
             this.nagetiveSum = precisionAdd(this.nagetiveSum, value);
           }
         }
-      } else if (this.field && !isNaN(parseFloat(record[this.field]))) {
-        const value = parseFloat(record[this.field]);
+      } else if (this.field && !isNaN(parseFloat(this.readFieldValue(record)))) {
+        const value = parseFloat(this.readFieldValue(record));
         this.sum = precisionAdd(this.sum, value);
         if (this.needSplitPositiveAndNegativeForSum) {
           if (value > 0) {
@@ -485,8 +490,8 @@ export class SumAggregator extends Aggregator {
             this.nagetiveSum = precisionSub(this.nagetiveSum, value);
           }
         }
-      } else if (this.field && !isNaN(parseFloat(record[this.field]))) {
-        const value = parseFloat(record[this.field]);
+      } else if (this.field && !isNaN(parseFloat(this.readFieldValue(record)))) {
+        const value = parseFloat(this.readFieldValue(record));
         this.sum = precisionSub(this.sum, value);
         if (this.needSplitPositiveAndNegativeForSum) {
           if (value > 0) {
@@ -527,9 +532,9 @@ export class SumAggregator extends Aggregator {
             this.nagetiveSum = precisionAdd(this.nagetiveSum, newValue);
           }
         }
-      } else if (this.field && !isNaN(parseFloat(oldRecord[this.field]))) {
-        const oldValue = parseFloat(oldRecord[this.field]);
-        const newValue = parseFloat(newRecord[this.field]);
+      } else if (this.field && !isNaN(parseFloat(this.readFieldValue(oldRecord)))) {
+        const oldValue = parseFloat(this.readFieldValue(oldRecord));
+        const newValue = parseFloat(this.readFieldValue(newRecord));
         this.sum = precisionAdd(this.sum, precisionSub(newValue, oldValue));
         if (this.needSplitPositiveAndNegativeForSum) {
           if (oldValue > 0) {
@@ -595,8 +600,8 @@ export class SumAggregator extends Aggregator {
               this.nagetiveSum = precisionAdd(this.nagetiveSum, value);
             }
           }
-        } else if (this.field && !isNaN(parseFloat(record[this.field]))) {
-          const value = parseFloat(record[this.field]);
+        } else if (this.field && !isNaN(parseFloat(this.readFieldValue(record)))) {
+          const value = parseFloat(this.readFieldValue(record));
           this.sum = precisionAdd(this.sum, value);
           if (this.needSplitPositiveAndNegativeForSum) {
             if (value > 0) {
@@ -730,8 +735,8 @@ export class AvgAggregator extends Aggregator {
         }
         this.sum = precisionAdd(this.sum, record.sum);
         this.count += record.count;
-      } else if (this.field && !isNaN(parseFloat(record[this.field]))) {
-        this.sum = precisionAdd(this.sum, parseFloat(record[this.field]));
+      } else if (this.field && !isNaN(parseFloat(this.readFieldValue(record)))) {
+        this.sum = precisionAdd(this.sum, parseFloat(this.readFieldValue(record)));
         this.count++;
       }
     }
@@ -754,8 +759,8 @@ export class AvgAggregator extends Aggregator {
         }
         this.sum = precisionSub(this.sum, record.sum);
         this.count -= record.count;
-      } else if (this.field && !isNaN(parseFloat(record[this.field]))) {
-        this.sum = precisionSub(this.sum, parseFloat(record[this.field]));
+      } else if (this.field && !isNaN(parseFloat(this.readFieldValue(record)))) {
+        this.sum = precisionSub(this.sum, parseFloat(this.readFieldValue(record)));
         this.count--;
       }
     }
@@ -778,10 +783,10 @@ export class AvgAggregator extends Aggregator {
         }
         this.sum = precisionAdd(this.sum, precisionSub(newRecord.sum, oldRecord.sum));
         this.count += newRecord.count - oldRecord.count;
-      } else if (this.field && !isNaN(parseFloat(oldRecord[this.field]))) {
+      } else if (this.field && !isNaN(parseFloat(this.readFieldValue(oldRecord)))) {
         this.sum = precisionAdd(
           this.sum,
-          precisionSub(parseFloat(newRecord[this.field]), parseFloat(oldRecord[this.field]))
+          precisionSub(parseFloat(this.readFieldValue(newRecord)), parseFloat(this.readFieldValue(oldRecord)))
         );
         // this.count++;
       }
@@ -824,8 +829,8 @@ export class AvgAggregator extends Aggregator {
         if (record.isAggregator && record.type === AggregationType.AVG) {
           this.sum = precisionAdd(this.sum, record.sum);
           this.count += record.count;
-        } else if (this.field && !isNaN(parseFloat(record[this.field]))) {
-          this.sum = precisionAdd(this.sum, parseFloat(record[this.field]));
+        } else if (this.field && !isNaN(parseFloat(this.readFieldValue(record)))) {
+          this.sum = precisionAdd(this.sum, parseFloat(this.readFieldValue(record)));
           this.count++;
         }
       }
@@ -852,10 +857,10 @@ export class MaxAggregator extends Aggregator {
         this.max = record.max > this.max ? record.max : this.max;
       } else if (typeof record === 'number') {
         this.max = record > this.max ? record : this.max;
-      } else if (this.field && typeof record[this.field] === 'number') {
-        this.max = record[this.field] > this.max ? record[this.field] : this.max;
-      } else if (this.field && !isNaN(record[this.field])) {
-        this.max = parseFloat(record[this.field]) > this.max ? parseFloat(record[this.field]) : this.max;
+      } else if (this.field && typeof this.readFieldValue(record) === 'number') {
+        this.max = this.readFieldValue(record) > this.max ? this.readFieldValue(record) : this.max;
+      } else if (this.field && !isNaN(this.readFieldValue(record))) {
+        this.max = parseFloat(this.readFieldValue(record)) > this.max ? parseFloat(this.readFieldValue(record)) : this.max;
       }
     }
     this.clearCacheValue();
@@ -923,10 +928,10 @@ export class MaxAggregator extends Aggregator {
           this.max = record.max > this.max ? record.max : this.max;
         } else if (typeof record === 'number') {
           this.max = record > this.max ? record : this.max;
-        } else if (this.field && typeof record[this.field] === 'number') {
-          this.max = record[this.field] > this.max ? record[this.field] : this.max;
-        } else if (this.field && !isNaN(record[this.field])) {
-          this.max = parseFloat(record[this.field]) > this.max ? parseFloat(record[this.field]) : this.max;
+        } else if (this.field && typeof this.readFieldValue(record) === 'number') {
+          this.max = this.readFieldValue(record) > this.max ? this.readFieldValue(record) : this.max;
+        } else if (this.field && !isNaN(this.readFieldValue(record))) {
+          this.max = parseFloat(this.readFieldValue(record)) > this.max ? parseFloat(this.readFieldValue(record)) : this.max;
         }
       }
     }
@@ -952,10 +957,10 @@ export class MinAggregator extends Aggregator {
         this.min = record.min < this.min ? record.min : this.min;
       } else if (typeof record === 'number') {
         this.min = record < this.min ? record : this.min;
-      } else if (this.field && typeof record[this.field] === 'number') {
-        this.min = record[this.field] < this.min ? record[this.field] : this.min;
-      } else if (this.field && !isNaN(record[this.field])) {
-        this.min = parseFloat(record[this.field]) < this.min ? parseFloat(record[this.field]) : this.min;
+      } else if (this.field && typeof this.readFieldValue(record) === 'number') {
+        this.min = this.readFieldValue(record) < this.min ? this.readFieldValue(record) : this.min;
+      } else if (this.field && !isNaN(this.readFieldValue(record))) {
+        this.min = parseFloat(this.readFieldValue(record)) < this.min ? parseFloat(this.readFieldValue(record)) : this.min;
       }
     }
     this.clearCacheValue();
@@ -1023,10 +1028,10 @@ export class MinAggregator extends Aggregator {
           this.min = record.min < this.min ? record.min : this.min;
         } else if (typeof record === 'number') {
           this.min = record < this.min ? record : this.min;
-        } else if (this.field && typeof record[this.field] === 'number') {
-          this.min = record[this.field] < this.min ? record[this.field] : this.min;
-        } else if (this.field && !isNaN(record[this.field])) {
-          this.min = parseFloat(record[this.field]) < this.min ? parseFloat(record[this.field]) : this.min;
+        } else if (this.field && typeof this.readFieldValue(record) === 'number') {
+          this.min = this.readFieldValue(record) < this.min ? this.readFieldValue(record) : this.min;
+        } else if (this.field && !isNaN(this.readFieldValue(record))) {
+          this.min = parseFloat(this.readFieldValue(record)) < this.min ? parseFloat(this.readFieldValue(record)) : this.min;
         }
       }
     }

@@ -49,7 +49,7 @@ import type { IEmptyTipComponent } from './components/empty-tip/empty-tip';
 import { Factory } from './core/factory';
 import { getGroupByDataConfig } from './core/group-helper';
 import { DataSource, type CachedDataSource } from './data';
-import { getRecordFieldValue, getValueFromDeepArray } from './data/DataSource';
+import { getEditStyleFieldValue, getRecordFieldValue, getValueFromDeepArray } from './data/DataSource';
 import {
   listTableAddRecord,
   listTableAddRecords,
@@ -1916,23 +1916,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
     if (tableIndex < 0 || cellAddr.col < 0 || cellAddr.row < 0) {
       return;
     }
-    this.dataSource.changeFieldValue(value, tableIndex, field, cellAddr.col, cellAddr.row, this);
-    const beforeChangeValue = this.getCellRawValue(cellAddr.col, cellAddr.row);
-    const oldValue = this.getCellOriginValue(cellAddr.col, cellAddr.row);
-    const changedValue = this.getCellOriginValue(cellAddr.col, cellAddr.row);
-    if (oldValue !== changedValue) {
-      const changeValue = {
-        col: cellAddr.col,
-        row: cellAddr.row,
-        recordIndex,
-        field,
-        rawValue: beforeChangeValue,
-        currentValue: oldValue,
-        changedValue
-      };
-      this.fireListeners(TABLE_EVENT_TYPE.CHANGE_CELL_VALUE, changeValue);
-      this.fireListeners(TABLE_EVENT_TYPE.CHANGE_CELL_VALUES, { values: [changeValue] });
-    }
+    return this.changeCellValueByRecord(recordIndex, field, value);
   }
 
   /**
@@ -1959,7 +1943,8 @@ export class ListTable extends BaseTable implements ListTableAPI {
     let oldValue: any;
     if (Array.isArray(records) && (typeof field === 'string' || typeof field === 'number' || Array.isArray(field))) {
       record = Array.isArray(recordIndex) ? getValueFromDeepArray(records, recordIndex) : records[recordIndex];
-      oldValue = getRecordFieldValue(record, field);
+      const effective = getEditStyleFieldValue(record, field, this.options.editStyle);
+      oldValue = effective ? effective.value : getRecordFieldValue(record, field);
     }
 
     this.dataSource.changeFieldValueByRecordIndex(value, recordIndex, field, this);
@@ -1967,16 +1952,13 @@ export class ListTable extends BaseTable implements ListTableAPI {
       record = Array.isArray(recordIndex) ? getValueFromDeepArray(records, recordIndex) : records[recordIndex];
     }
 
-    if (!triggerEvent) {
-      return;
-    }
-
+    const effective = getEditStyleFieldValue(record, field, this.options.editStyle);
     const changedValue =
       record && (typeof field === 'string' || typeof field === 'number' || Array.isArray(field))
-        ? getRecordFieldValue(record, field)
+        ? (effective ? effective.value : getRecordFieldValue(record, field))
         : (value as any);
 
-    if (oldValue !== changedValue) {
+    if (triggerEvent && oldValue !== changedValue) {
       const cellAddr = this.getCellAddrByFieldRecord(field, recordIndex);
       const changeValue = {
         col: cellAddr?.col ?? -1,
@@ -2054,7 +2036,8 @@ export class ListTable extends BaseTable implements ListTableAPI {
       let oldValue: any;
       if (Array.isArray(records) && (typeof field === 'string' || typeof field === 'number' || Array.isArray(field))) {
         record = Array.isArray(recordIndex) ? getValueFromDeepArray(records, recordIndex) : records[recordIndex];
-        oldValue = getRecordFieldValue(record, field);
+        const effective = getEditStyleFieldValue(record, field, this.options.editStyle);
+        oldValue = effective ? effective.value : getRecordFieldValue(record, field);
       }
 
       this.dataSource.changeFieldValueByRecordIndex(value, recordIndex, field, this);
@@ -2063,9 +2046,10 @@ export class ListTable extends BaseTable implements ListTableAPI {
       }
 
       if (triggerEvent) {
+        const effective = getEditStyleFieldValue(record, field, this.options.editStyle);
         const changedValue =
           record && (typeof field === 'string' || typeof field === 'number' || Array.isArray(field))
-            ? getRecordFieldValue(record, field)
+            ? (effective ? effective.value : getRecordFieldValue(record, field))
             : (value as any);
         if (oldValue !== changedValue) {
           const changeValue = {

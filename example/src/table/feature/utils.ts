@@ -30,7 +30,7 @@ export class VTableFeatureUtils {
     if (filter) {
       selectCells = selectCells.map(cellInfos => cellInfos.filter(filter)).filter(cellInfos => cellInfos.length);
     }
-    return selectCells.map(cellInfos => cellInfos.map(cellInfo => cellInfo.value));
+    return selectCells.map(cellInfos => cellInfos.map(cellInfo => cellInfo.dataValue));
   }
 
   /** 清空选中区所有单元格：通过写入空串触发校验层处理删除逻辑 */

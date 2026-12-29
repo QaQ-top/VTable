@@ -63,7 +63,7 @@ export function createEditStyleGraphic({ cellInfo, graphicSize, renderValue }: E
   }
 
   const { first, second } = appendEditStyleGraphics(group, editStyleInfo, (value, role) =>
-    createValue(value, role !== 'previous')
+    createValue(value, role === 'latest')
   );
   layoutEditStyleGraphics(height, first, second, lineHeight);
   const struckGraphic = second ?? (editStyleInfo.isDeletion ? first : undefined);

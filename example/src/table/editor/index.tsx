@@ -122,15 +122,15 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     this.element.setAttribute(this.sign, `${this.type}/${this.tableInstance.namespace}`);
     this.element.style.cssText = this.baseStyle;
     this.element.classList.add(Styles.editor);
-    const rules = options?.rules || [];
-    if (options.required) {
+    const rules = [...(options?.rules ?? [])];
+    if (options?.required) {
       rules.push({ required: true, message: '单元格不能为空' });
     }
     this.verify = {
       setTip() {},
       close() {},
       validator: new Validator({
-        [this.type]: options?.rules || []
+        [this.type]: rules
       })
     };
     // 把 React 内容挂到 OnChainVTable 树里（createPortal 到 this.element），
@@ -199,6 +199,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
   }
 
   onEnd() {
+    this.validationId++;
     if (this.editing) {
       this.editing = false;
       Object.assign(this.verify, {
@@ -211,34 +212,40 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     }
   }
 
-  protected validate(value: T) {
+  private validationId = 0;
+
+  protected validate(value: T, showTip = true) {
+    const validationId = showTip ? ++this.validationId : 0;
     const result = this.verify.validator.validate({
       [this.type]: value
     });
     return result
       .then(() => {
-        this.verify.close();
+        if (showTip && validationId === this.validationId) this.verify.close();
         return true;
       })
       .catch(({ errors = [] }: { errors: { message: string; field: string; fieldValue: T }[] }) => {
         const message = errors[0]?.message;
-        message && this.verify.setTip('error', message);
+        if (showTip && validationId === this.validationId && message) this.verify.setTip('error', message);
         return false;
       });
   }
 
-  validateValue(): boolean | Promise<boolean> {
-    const value = this.getValue();
+  validateValue(newValue?: T, oldValue?: T, position?: CellAddress): boolean | Promise<boolean> {
+    const active = this.editing && (!position || (this.context?.col === position.col && this.context?.row === position.row));
+    if (position && !active) {
+      return this.customValidation({ ...position, value: newValue });
+    }
     if (this.focusing) {
       return false;
-    } else {
-      return this.validate(value).then(successful => {
-        if (!successful) {
-          this.setValue(this.dataValue);
-        }
-        return true;
-      });
     }
+    const value = arguments.length ? newValue : this.getValue();
+    return this.validate(value).then(successful => {
+      if (!successful) {
+        this.setValue(position ? oldValue : this.dataValue);
+      }
+      return true;
+    });
   }
 
   async customValidation({
@@ -251,7 +258,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     if (await this.isDisabled({ row, col })) {
       return Promise.resolve(false);
     }
-    return this.validate(value).then(successful => {
+    return this.validate(value, false).then(successful => {
       if (!successful) {
         const implicit = new ImplicitVerifyTip({ tableInstance: this.tableInstance, address: { col, row } });
         implicit.tip();

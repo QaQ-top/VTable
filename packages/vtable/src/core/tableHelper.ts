@@ -79,7 +79,8 @@ export function _setRecords(table: ListTableAPI, records: any[] = []): void {
       table.pagination,
       table.internalProps.columns,
       rowHierarchyType,
-      getHierarchyExpandLevel(table)
+      getHierarchyExpandLevel(table),
+      (table.options as ListTableConstructorOptions).editStyle
     ));
     table.addReleaseObj(newDataSource);
   });

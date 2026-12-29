@@ -155,6 +155,7 @@ export class EventManager {
   private cutOperationId: number = 0;
   private clipboardOperationId: number = 0;
   private pasteOperationId: number = 0;
+  private pasteTargetGuard?: { id: number; isCurrent: () => boolean };
   private pasteWriteInProgress: boolean = false;
   private pasteWritePromise: Promise<void> = Promise.resolve();
   private clipboardWritePromise: Promise<void> = Promise.resolve();
@@ -1251,6 +1252,11 @@ export class EventManager {
     return (operationId === undefined || operationId === this.pasteOperationId) && !this.table.isReleased;
   }
 
+  private isPasteTargetCurrent(operationId: number | undefined): boolean {
+    return this.isPasteOperationCurrent(operationId) &&
+      (operationId === undefined || this.pasteTargetGuard?.id !== operationId || this.pasteTargetGuard.isCurrent());
+  }
+
   private async queueClipboardWrite(
     write: () => Promise<EventClipboardData | null>
   ): Promise<EventClipboardData | null> {
@@ -1493,6 +1499,26 @@ export class EventManager {
     if (!pasteRange) {
       return;
     }
+    const table = this.table as ListTableAPI;
+    const dataSource = (table as any).dataSource;
+    const source = dataSource?.source;
+    const order = dataSource?.currentIndexedData;
+    const page = dataSource?.currentPagerIndexedData?.slice();
+    const layout = (table as any).internalProps?.layoutMap;
+    const rowCount = table.rowCount;
+    const colCount = table.colCount;
+    const anchor = table.getCellOriginRecord?.(pasteRange.col, pasteRange.row);
+    this.pasteTargetGuard = {
+      id: pasteOperationId,
+      isCurrent: () => {
+        const currentPage = dataSource?.currentPagerIndexedData;
+        return (table as any).dataSource === dataSource && dataSource?.source === source &&
+          dataSource?.currentIndexedData === order && (table as any).internalProps?.layoutMap === layout &&
+          table.rowCount === rowCount && table.colCount === colCount &&
+          table.getCellOriginRecord?.(pasteRange.col, pasteRange.row) === anchor &&
+          (!page || (currentPage?.length === page.length && page.every((index, i) => index === currentPage[i])));
+      }
+    };
     const eventClipboardData = this.getEventClipboardData(e);
     const pasteCopySourceRange = this.copySourceRange;
     if (!this.cutWaitPaste) {
@@ -1585,7 +1611,7 @@ export class EventManager {
     const emptyResult = this.getEmptyPasteResult();
     const pasteClipboardData = this.getPasteClipboardData(clipboardData, pasteContext);
     if (
-      !this.isPasteOperationCurrent(pasteContext.pasteOperationId) ||
+      !this.isPasteTargetCurrent(pasteContext.pasteOperationId) ||
       (table as ListTableAPI).editorManager?.editingEditor
     ) {
       return emptyResult;
@@ -1595,7 +1621,7 @@ export class EventManager {
         // Previous paste failures are handled by their own task.
       });
       if (
-        !this.isPasteOperationCurrent(pasteContext.pasteOperationId) ||
+        !this.isPasteTargetCurrent(pasteContext.pasteOperationId) ||
         (table as ListTableAPI).editorManager?.editingEditor
       ) {
         return emptyResult;
@@ -1823,12 +1849,12 @@ export class EventManager {
 
     const valuesToPaste = processedValues ? processedValues : values;
     const targetCells = this.getPasteTargetCells(pasteRange, valuesToPaste);
-    if (!this.isPasteOperationCurrent(pasteContext.pasteOperationId)) {
+    if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
       return this.getEmptyPasteResult();
     }
     if (pasteContext.cutState) {
       const validatedCellResults = await this.validatePasteTargetCells(pasteRange, valuesToPaste);
-      if (!this.isPasteOperationCurrent(pasteContext.pasteOperationId)) {
+      if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
         return this.getEmptyPasteResult();
       }
       if (!this.isFullPasteAllowed(valuesToPaste, validatedCellResults)) {
@@ -1842,7 +1868,7 @@ export class EventManager {
       !pasteContext.cutState,
       true,
       undefined,
-      () => !this.isPasteOperationCurrent(pasteContext.pasteOperationId)
+      () => !this.isPasteTargetCurrent(pasteContext.pasteOperationId)
     );
     if (!this.isPasteOperationCurrent(pasteContext.pasteOperationId)) {
       return this.getEmptyPasteResult();
@@ -1891,12 +1917,12 @@ export class EventManager {
     const valuesToPaste = processedValues ? processedValues : values;
     const targetCells = this.getPasteTargetCells(pasteRange, valuesToPaste);
     // 保持与 navigator.clipboard.read 中的操作一致
-    if (!this.isPasteOperationCurrent(pasteContext.pasteOperationId)) {
+    if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
       return this.getEmptyPasteResult();
     }
     if (pasteContext.cutState) {
       const validatedCellResults = await this.validatePasteTargetCells(pasteRange, valuesToPaste);
-      if (!this.isPasteOperationCurrent(pasteContext.pasteOperationId)) {
+      if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
         return this.getEmptyPasteResult();
       }
       if (!this.isFullPasteAllowed(valuesToPaste, validatedCellResults)) {
@@ -1910,7 +1936,7 @@ export class EventManager {
       !pasteContext.cutState,
       true,
       undefined,
-      () => !this.isPasteOperationCurrent(pasteContext.pasteOperationId)
+      () => !this.isPasteTargetCurrent(pasteContext.pasteOperationId)
     );
     if (!this.isPasteOperationCurrent(pasteContext.pasteOperationId)) {
       return this.getEmptyPasteResult();
@@ -2240,11 +2266,37 @@ export class EventManager {
   }
 
   private parsePlainTextPastedData(pastedData: string): (string | number)[][] {
-    const rows = pastedData.replace(/\r\n|\r/g, '\n').split('\n');
-    if (rows.length > 1 && rows[rows.length - 1] === '') {
-      rows.pop();
+    const text = pastedData.replace(/\r\n|\r/g, '\n');
+    const values: string[][] = [];
+    let row: string[] = [];
+    let cell = '';
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (char === '"' && !cell) {
+        // Excel TSV may quote a field containing tabs/newlines and escape quotes by doubling them.
+        const match = /^"((?:[^"]|"")*)"(?=\t|\n|$)/.exec(text.slice(i));
+        if (match) {
+          cell += match[1].replace(/""/g, '"');
+          i += match[0].length - 1;
+          continue;
+        }
+      }
+      if (char === '\t' || char === '\n') {
+        row.push(cell);
+        cell = '';
+        if (char === '\n') {
+          values.push(row);
+          row = [];
+        }
+      } else {
+        cell += char;
+      }
     }
-    return rows.map(rowCells => rowCells.split('\t'));
+    if (row.length || cell || !text.endsWith('\n')) {
+      row.push(cell);
+      values.push(row);
+    }
+    return values;
   }
 
   private processCellValue(cell: string): string | number {
