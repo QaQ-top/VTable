@@ -14,55 +14,32 @@ export function updateResizeColumn(xInTable: number, yInTable: number, state: St
     return;
   }
 
-  // 检查minWidth/maxWidth
-  // getColWidth会进行Math.round，所以先从colWidthsMap获取：
-  // 如果是数值，直接使用；如果不是，则通过getColWidth获取像素值
-  // let widthCache = (state.table as any).colWidthsMap.get(state.columnResize.col);
-  // if (typeof widthCache === 'number') {
-  //   widthCache = widthCache;
-  // } else {
-  const widthCache = state.table.getColWidth(state.columnResize.col);
-  // }
-  let width = widthCache;
-  width += detaX;
-  const minWidth = state.table.getMinColWidth(state.columnResize.col);
-  const maxWidth = state.table.getMaxColWidth(state.columnResize.col);
-  if (width < minWidth || width > maxWidth) {
-    if (widthCache === minWidth || widthCache === maxWidth) {
-      return;
-    } else if (widthCache - minWidth > maxWidth - widthCache) {
-      detaX = maxWidth - widthCache;
-    } else {
-      detaX = minWidth - widthCache;
-    }
+  const { table, columnResize } = state;
+  const col = columnResize.col;
+  const width = table.getColWidth(col);
+  const minWidth = Math.max(table.getMinColWidth(col), table.internalProps.limitMinWidth);
+  const maxWidth = table.getMaxColWidth(col);
+  let minDelta = Math.ceil(minWidth - width);
+  let maxDelta = Math.floor(maxWidth - width);
+
+  // Adaptive resizing transfers width to/from the adjacent column, so both limits constrain the same delta.
+  if (table.widthMode === 'adaptive' && col < table.colCount - 1) {
+    const rightWidth = table.getColWidth(col + 1);
+    const rightMin = Math.max(table.getMinColWidth(col + 1), table.internalProps.limitMinWidth);
+    const rightMax = table.getMaxColWidth(col + 1);
+    minDelta = Math.max(minDelta, Math.ceil(rightWidth - rightMax));
+    maxDelta = Math.min(maxDelta, Math.floor(rightWidth - rightMin));
   }
 
-  // limitMinWidth限制
-  let afterSize = state.table.getColWidth(state.columnResize.col) + detaX;
-  if (afterSize < state.table.internalProps.limitMinWidth) {
-    afterSize = state.table.internalProps.limitMinWidth;
-    detaX = afterSize - state.table.getColWidth(state.columnResize.col);
+  // A constrained drag must never move opposite to the pointer (including initially inconsistent widths).
+  if (minDelta > maxDelta) {
+    return;
   }
-  if (state.table.widthMode === 'adaptive' && state.columnResize.col < state.table.colCount - 1) {
-    const rightColWidthCache = state.table.getColWidth(state.columnResize.col + 1);
-    const rightColMinWidth = state.table.getMinColWidth(state.columnResize.col + 1);
-    const rightColMaxWidth = state.table.getMaxColWidth(state.columnResize.col + 1);
-    let rightColWidth = rightColWidthCache;
-    rightColWidth -= detaX;
-    if (rightColWidth < rightColMinWidth || rightColWidth > rightColMaxWidth) {
-      if (rightColWidthCache === rightColMinWidth || rightColWidthCache === rightColMaxWidth) {
-        return;
-      } else if (rightColWidthCache - rightColMinWidth > rightColMaxWidth - rightColWidthCache) {
-        detaX = rightColMaxWidth - rightColWidthCache;
-      } else {
-        detaX = rightColMinWidth - rightColWidthCache;
-      }
-    }
-    if (rightColWidth - detaX < state.table.internalProps.limitMinWidth) {
-      detaX = rightColWidth - state.table.internalProps.limitMinWidth;
-    }
+  const requestedDelta = detaX;
+  detaX = Math.min(maxDelta, Math.max(minDelta, Math.trunc(requestedDelta)));
+  if (!detaX || detaX * requestedDelta <= 0) {
+    return;
   }
-  detaX = Math.ceil(detaX);
 
   if (
     state.columnResize.col < state.table.rowHeaderLevelCount ||
@@ -91,7 +68,8 @@ export function updateResizeColumn(xInTable: number, yInTable: number, state: St
   // } else {
   //   state.table.scenegraph.updateColWidth(state.columnResize.col, detaX);
   // }
-  state.columnResize.x = xInTable;
+  // Retain the unconsumed pointer displacement at a width limit; reversing only resumes at the actual boundary.
+  state.columnResize.x += state.columnResize.isRightFrozen ? -detaX : detaX;
 
   // update resize column component
   state.table.scenegraph.component.updateResizeCol(state.columnResize.col, yInTable, state.columnResize.isRightFrozen);
