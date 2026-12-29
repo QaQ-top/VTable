@@ -240,7 +240,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
       return false;
     }
     const value = arguments.length ? newValue : this.getValue();
-    if (this.tableInstance.isMosaicValue(value) || (position && this.tableInstance.isMosaicCell(position.col, position.row))) {
+    if (this.tableInstance.isMosaicValue(value) || (position && this.tableInstance.isMosaicProtectedCell(position.col, position.row))) {
       return false;
     }
     return this.validate(value).then(successful => {
@@ -258,7 +258,7 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
   }: {
     value: T;
   } & CellAddress) {
-    if (this.tableInstance.isMosaicValue(value) || this.tableInstance.isMosaicCell(col, row) || await this.isDisabled({ row, col })) {
+    if (this.tableInstance.isMosaicValue(value) || this.tableInstance.isMosaicProtectedCell(col, row) || await this.isDisabled({ row, col })) {
       return Promise.resolve(false);
     }
     return this.validate(value, false).then(successful => {

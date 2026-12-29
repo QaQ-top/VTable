@@ -67,33 +67,44 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     return matchesMosaicValue(value, this.correctOptions.mosaic?.value);
   }
 
-  /** 马赛克占位符不参与正常的编辑、格式化及新旧值对比。 */
-  override getCellOriginValue(col: number, row: number) {
-    const value = super.getCellOriginValue(col, row);
-    if (!this.correctOptions.mosaic || this.isMosaicValue(value) || !this.options.editStyle || col < 0 || row < 0 ||
-        this.getCellLocation(col, row) !== 'body' || this.isSeriesNumber(col, row)) {
-      return value;
-    }
+  private isMosaicBodyCell(col: number, row: number) {
+    return !!this.correctOptions.mosaic && col >= 0 && row >= 0 && col < this.colCount && row < this.rowCount &&
+      this.getCellLocation(col, row) === 'body' && !this.isSeriesNumber(col, row);
+  }
+
+  private getMosaicMarker(col: number, row: number, value = super.getCellOriginValue(col, row)) {
+    if (this.isMosaicValue(value)) return value;
+    if (!this.options.editStyle) return undefined;
     const field = this.getBodyColumnDefine(col, row)?.field;
-    if (field == null) return value;
+    if (field == null) return undefined;
     const record = this.getCellOriginRecord(col, row);
     const { latest, saved } = this.options.editStyle;
-    const marker = [
+    return [
       this.getCellEditStyleOriginalValue(col, row),
       latest ? getEditStyleFieldEntry(record?.[latest], field)?.value : undefined,
       saved ? getEditStyleFieldEntry(record?.[saved], field)?.value : undefined
     ].find(candidate => this.isMosaicValue(candidate));
-    return marker ?? value;
   }
 
+  /** Whole-cell mode masks history as well; value mode retains the effective current value. */
+  override getCellOriginValue(col: number, row: number) {
+    const value = super.getCellOriginValue(col, row);
+    if (!this.isMosaicBodyCell(col, row) || this.correctOptions.mosaic?.scope === 'value') return value;
+    return this.getMosaicMarker(col, row, value) ?? value;
+  }
+
+  /** Rendering must still conceal any historical marker. */
   isMosaicCell(col: number, row: number) {
-    return !!this.correctOptions.mosaic && col >= 0 && row >= 0 && col < this.colCount && row < this.rowCount &&
-      this.getCellLocation(col, row) === 'body' && !this.isSeriesNumber(col, row) &&
-      this.isMosaicValue(this.getCellOriginValue(col, row));
+    return this.isMosaicBodyCell(col, row) && this.getMosaicMarker(col, row) !== undefined;
+  }
+
+  /** Interaction follows the effective current value in independently authorized value mode. */
+  isMosaicProtectedCell(col: number, row: number) {
+    return this.isMosaicBodyCell(col, row) && this.isMosaicValue(this.getCellOriginValue(col, row));
   }
 
   override getCellValue(col: number, row: number, skipCustomMerge?: boolean) {
-    return this.isMosaicCell(col, row) ? this.getCellOriginValue(col, row) : super.getCellValue(col, row, skipCustomMerge);
+    return this.isMosaicProtectedCell(col, row) ? this.getCellOriginValue(col, row) : super.getCellValue(col, row, skipCustomMerge);
   }
 
   override getCellType(col: number, row: number) {
@@ -101,13 +112,13 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   override isHasEditorDefine(col: number, row: number) {
-    return !this.isMosaicCell(col, row) && super.isHasEditorDefine(col, row);
+    return !this.isMosaicProtectedCell(col, row) && super.isHasEditorDefine(col, row);
   }
 
   override getCopyValue(getCellValueFunction?: (col: number, row: number) => string | number): string | null {
     if (!this.correctOptions.mosaic) return super.getCopyValue(getCellValueFunction);
     return super.getCopyValue((col, row) => {
-      if (this.isMosaicCell(col, row)) return '';
+      if (this.isMosaicProtectedCell(col, row)) return '';
       return getCellValueFunction ? getCellValueFunction(col, row) : this.getCellValue(col, row);
     });
   }
@@ -213,7 +224,7 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   override getEditor<T extends React.FC>(col: number, row: number): CustomEditor<T, Row> {
-    if (this.isMosaicCell(col, row)) return undefined;
+    if (this.isMosaicProtectedCell(col, row)) return undefined;
     const editor = super.getEditor(col, row);
     if (!editor || !this.correctOptions.mosaic || (editor as CustomEditor<T, Row>).customValidation) {
       return editor as any;
@@ -226,7 +237,7 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
       const validate: NonNullable<IEditor['validateValue']> = (...args) => {
         const value = args.length ? args[0] : editor.getValue?.();
         const position = args[2];
-        if (this.isMosaicValue(value) || (position && this.isMosaicCell(position.col, position.row))) return false;
+        if (this.isMosaicValue(value) || (position && this.isMosaicProtectedCell(position.col, position.row))) return false;
         return editor.validateValue?.apply(editor, args) ?? true;
       };
       guarded = new Proxy(editor, {

@@ -98,8 +98,11 @@ function renderVersionMosaic(
   const fontSize = getProp('fontSize', style, col, row, table) ?? 14;
   const lineHeight = Math.max(mosaic.height, fontSize);
   const availableWidth = Math.max(0, (rect?.width ?? 0) - left - right);
-  const group = graphicCreator.group({ pickable: false, childrenPickable: false });
-  const createValue = (value: TYPES.FieldData): IGraphic => {
+  const currentValue = table.getCellOriginValue(col, row);
+  const group = graphicCreator.group({ pickable: false, childrenPickable: !forComputation });
+  const createValue = (value: TYPES.FieldData, role: 'latest' | 'previous' | 'deleted'): IGraphic => {
+    const interactive = role === 'latest' && !forComputation && Object.is(value, currentValue) &&
+      !matchesMosaicValue(currentValue, mosaic.value);
     let graphic: IGraphic;
     if (matchesMosaicValue(value, mosaic.value)) {
       graphic = graphicCreator.rect({ width: forComputation ? mosaic.width : Math.min(mosaic.width, availableWidth),
@@ -111,7 +114,8 @@ function renderVersionMosaic(
         disableAutoClipedPoptip: true, pickable: false
       });
     }
-    graphic.setAttributes({ x: left, pickable: false, childrenPickable: false });
+    graphic.setAttribute('x', left);
+    if (!interactive) graphic.setAttributes({ pickable: false, childrenPickable: false });
     return graphic;
   };
   const { first, second } = appendEditStyleGraphics(group, editStyleInfo!, createValue);
