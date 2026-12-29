@@ -65,6 +65,7 @@ import { fixUpdateRowRange } from './tools/update-row';
 import { clearChartRenderQueue } from './scenegraph/graphic/contributions/chart-render-helper';
 import { getCustomMergeCellFunc } from './core/utils/get-custom-merge-cell-func';
 import {
+  adjustColWidthsLimit,
   adjustHeightResizedRowMap,
   adjustHeightResizedRowMapWithAddRecordIndex,
   adjustHeightResizedRowMapWithDeleteRecordIndex,
@@ -1056,10 +1057,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
         adjustWidthResizedColMap(moveContext, this);
 
         if (!this.transpose) {
-          //下面代码取自refreshHeader列宽设置逻辑
-          //设置列宽极限值 TODO 目前是有问题的 最大最小宽度限制 移动列位置后不正确
-          this.colWidthsLimit = {}; //需要先清空
-          this.setMinMaxLimitWidth();
+          adjustColWidthsLimit(moveContext, this);
         }
         // // 清空相关缓存
         // const colStart = Math.min(moveContext.sourceIndex, moveContext.targetIndex);
