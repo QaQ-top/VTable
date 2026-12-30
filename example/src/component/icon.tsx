@@ -20,12 +20,16 @@ interface IconEntry {
   multiColor: boolean;
 }
 
-const ICON_MAP: Record<string, IconEntry> = Object.create(null);
-let readyPromise: Promise<void> | null = null;
-let fontReady = false;
-const iconReadyListeners = new Set<() => void>();
+type IconMap = Record<string, IconEntry>;
+const fonts = new Map<string, IconMap>();
+const pending = new Map<string, Promise<void>>();
+const listeners = new Map<string, Set<() => void>>();
+// 未指定来源的独立 Icon 仍可使用已加载的图标。
+const sharedIcons: IconMap = Object.create(null);
+const fontUrl = (font?: string | boolean) => font === true ? '/font/iconfont.js' : font || '';
 
-function parseIconfontJs(js: string): void {
+function parseIconfontJs(js: string): IconMap {
+  const icons: IconMap = Object.create(null);
   const re = /<symbol[^>]*\bid="([^"]+)"[^>]*\bviewBox="([^"]+)"[^>]*>([\s\S]*?)<\/symbol>/g;
   const pathRe = /<path\b([^>]*?)\/?>/g;
   let m: RegExpExecArray | null;
@@ -38,57 +42,63 @@ function parseIconfontJs(js: string): void {
       paths.push({ d: dM[1], fill: /\bfill="([^"]+)"/.exec(pm[1])?.[1] });
     }
     if (paths.length === 0) continue;
-    ICON_MAP[m[1].replace(/^icon-/, '')] = {
+    icons[m[1].replace(/^icon-/, '')] = {
       paths,
       viewBox: m[2],
       multiColor: new Set(paths.map(p => p.fill)).size > 1
     };
   }
+  return icons;
 }
 
-function loadIconfont(url: string = '/font/iconfont.js'): Promise<void> {
-  if (fontReady) return Promise.resolve();
-  if (readyPromise) return readyPromise;
-  readyPromise = fetch(url)
+function loadIconfont(url: string): Promise<void> {
+  if (fonts.has(url)) return Promise.resolve();
+  const request = pending.get(url);
+  if (request) return request;
+  const loading = fetch(url)
     .then(response => {
       if (!response.ok) throw new Error(`Iconfont request failed: ${response.status}`);
       return response.text();
     })
     .then(text => {
-      parseIconfontJs(text);
-      fontReady = Object.keys(ICON_MAP).length > 0;
-      if (!fontReady) throw new Error('No icons found in iconfont');
-      const listeners = [...iconReadyListeners];
-      iconReadyListeners.clear();
-      listeners.forEach(render => render());
+      const icons = parseIconfontJs(text);
+      if (!Object.keys(icons).length) throw new Error('No icons found in iconfont');
+      fonts.set(url, icons);
+      for (const key of Object.keys(icons)) sharedIcons[key] ??= icons[key];
+      listeners.get(url)?.forEach(render => render());
+      listeners.delete(url);
+      listeners.get('')?.forEach(render => render());
     })
     .catch(err => {
-      readyPromise = null;
       console.warn('[Icon] load iconfont.js failed', err);
-    });
-  return readyPromise;
+    })
+    .finally(() => pending.delete(url));
+  pending.set(url, loading);
+  return loading;
 }
 
 // 监听 iconfont 加载完成（已加载时立即 true）
-export function useIconfontReady(url?: string | boolean): boolean {
-  const [ready, setReady] = useState(fontReady);
+export function useIconfontReady(font?: string | boolean): boolean {
+  const url = fontUrl(font);
+  const [loaded, setLoaded] = useState('');
   useEffect(() => {
     let cancelled = false;
-    if (url) {
-      loadIconfont(typeof url === 'string' ? url : undefined).then(() => {
-        if (!cancelled) setReady(fontReady);
+    if (url && !fonts.has(url)) {
+      loadIconfont(url).then(() => {
+        if (!cancelled && fonts.has(url)) setLoaded(url);
       });
     }
     return () => {
       cancelled = true;
     };
   }, [url]);
-  return ready;
+  return url ? loaded === url || fonts.has(url) : fonts.size > 0;
 }
 
 // 生成图标的 SVG dataURL（多色保留 path fill，单色用 opts.color 覆盖）
-export function iconToDataUrl(type: string, opts: { size?: number; color?: string } = {}): string | undefined {
-  const entry = ICON_MAP[type];
+export function iconToDataUrl(type: string, opts: { size?: number; color?: string; iconfont?: string | boolean } = {}): string | undefined {
+  const url = fontUrl(opts.iconfont);
+  const entry = url ? fonts.get(url)?.[type] : sharedIcons[type];
   if (!entry) return undefined;
   const size = opts.size ?? 16;
   const inner = entry.paths
@@ -104,6 +114,7 @@ export function iconToDataUrl(type: string, opts: { size?: number; color?: strin
 const VIEWBOX_SIZE = 1024;
 
 export interface IconProps {
+  iconfont?: string | boolean;
   type?: string;
   size?: number;
   /** 默认色（覆盖 iconfont 自带 fill） */
@@ -119,7 +130,7 @@ export interface IconProps {
 }
 
 export function createIconGraphic(
-  { type, size = ICON_DEFAULT_SIZE, color, hoverColor, activeColor, onClick, onHover }: IconProps,
+  { type, iconfont, size = ICON_DEFAULT_SIZE, color, hoverColor, activeColor, onClick, onHover }: IconProps,
   { interactive = true, measuring = false }: { interactive?: boolean; measuring?: boolean } = {}
 ): IGroup {
   const cursor = interactive && (onClick || onHover || hoverColor || activeColor) ? 'pointer' : undefined;
@@ -127,11 +138,13 @@ export function createIconGraphic(
   const group = graphicCreator.group({ width: size, height: size, cursor, pickable, childrenPickable: pickable });
   if (!type || measuring) return group;
 
+  const url = fontUrl(iconfont);
   let drawn = false;
   const drawIcon = () => {
-    const entry = ICON_MAP[type];
+    const entry = url ? fonts.get(url)?.[type] : sharedIcons[type];
     if (drawn || !entry) return;
     drawn = true;
+    listeners.get(url)?.delete(drawIcon);
 
     const scale = size / VIEWBOX_SIZE;
     const idleColor = color ?? entry.paths[0].fill ?? ICON_DEFAULT_COLOR;
@@ -175,12 +188,15 @@ export function createIconGraphic(
   };
 
   drawIcon();
-  if (!drawn && !fontReady) {
+  if (!drawn && !fonts.has(url)) {
     group.onSetStage((_, stage) => {
-      iconReadyListeners.delete(drawIcon);
+      listeners.get(url)?.delete(drawIcon);
       if (!stage || drawn) return;
-      if (fontReady) drawIcon();
-      else iconReadyListeners.add(drawIcon);
+      drawIcon();
+      if (drawn || fonts.has(url)) return;
+      if (!listeners.has(url)) listeners.set(url, new Set());
+      listeners.get(url)!.add(drawIcon);
+      if (url) void loadIconfont(url);
     });
   }
   return group;

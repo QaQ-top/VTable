@@ -104,7 +104,8 @@ export default function EditStyle({
         !edited && icon.type !== undefined
           ? icon.type
           : String(options?.find(option => option.value === value)?.label ?? value ?? '');
-      return createIconGraphic({ ...icon, type }, { interactive, measuring });
+      const { iconfont } = cellInfo.table.options as { iconfont?: string | boolean };
+      return createIconGraphic({ iconfont, ...icon, type }, { interactive, measuring });
     }
   });
   // VTable decodes JSX children into graphics. The source Icon describes each row, so pass only the populated group.

@@ -29,6 +29,43 @@ interface GenerateDropDownMenuParams<Row extends WholeRow> {
   tableInstance: ListTable<Row>;
 }
 
+// 分组和筛选后的行号不等于源数组下标。按实际记录找到兄弟数组，跳过分组标题等合成行。
+function sourceRows<Row extends WholeRow>(table: ListTable<Row>, row: number, col: number) {
+  const record = table.getCellOriginRecord(col, row) as Row;
+  if (!record || record.vtableMerge || table.isHeader(col, row)) return;
+  const index = table.getRecordIndexByCell(col, row);
+  if (index == null) return;
+  const source = table.dataSource;
+  let siblings = source.dataSourceObj.records as Row[];
+  if (!Array.isArray(siblings)) return;
+  if (Array.isArray(index) && !source.dataConfig?.groupByRules?.length) {
+    let visible = table.records;
+    for (const part of index.slice(0, -1)) {
+      const parent = visible[part];
+      if (!Array.isArray(parent?.children)) return;
+      siblings = parent.children;
+      visible = parent.filteredChildren ?? siblings;
+    }
+  }
+  return { record, index, siblings };
+}
+
+function insertBelow<Row extends WholeRow>(table: ListTable<Row>, { col, row }: DropDownMenuEventArgs, empty: boolean) {
+  const target = sourceRows(table, row, col);
+  if (!target) return;
+  const { record, index, siblings } = target;
+  const [next] = table.getInsertionRecords(empty ? 1 : [record], row);
+  if (table.dataSource.dataConfig?.filterRules?.length || table.dataSource.dataConfig?.groupByRules?.length) {
+    const pos = siblings.indexOf(record);
+    if (pos < 0) return;
+    siblings.splice(pos + 1, 0, next);
+    table.setRecords(table.dataSource.dataSourceObj.records as Row[]);
+    return;
+  }
+  const after = typeof index === 'number' ? index + 1 : [...index.slice(0, -1), index[index.length - 1] + 1];
+  table.addRecord(next, after);
+}
+
 const builtEvent: {
   [k in RightClickMenuKey]?: <Row extends WholeRow>(
     event: DropDownMenuEventArgs,
@@ -88,44 +125,38 @@ const builtEvent: {
       tableInstance.changeCellValidationValue(params.col, params.row, '');
     }
   },
-  [RightClickMenuKey.InsertDown]: (params, { tableInstance }) => {
-    const recordIndex = tableInstance.getRecordShowIndexByCell(params.col, params.row);
-    if (recordIndex < 0) {
-      return;
-    }
-    const data = Object.assign({}, tableInstance.records[recordIndex]);
-    const newRecords = tableInstance.getInsertionRecords([data]);
-    tableInstance.records.splice(recordIndex + 1, 0, ...(newRecords as any));
-    tableInstance.setRecords(tableInstance.records);
-  },
-  [RightClickMenuKey.InsertDownEmpty]: (params, { tableInstance }) => {
-    const recordIndex = tableInstance.getRecordShowIndexByCell(params.col, params.row);
-    const newRecords = tableInstance.getInsertionRecords(1);
-    if (recordIndex < 0) {
-      tableInstance.records.push(...(newRecords as any));
-    } else {
-      tableInstance.records.splice(recordIndex + 1, 0, ...(newRecords as any));
-    }
-    tableInstance.setRecords(tableInstance.records);
-  },
+  [RightClickMenuKey.InsertDown]: (params, { tableInstance }) => insertBelow(tableInstance, params, false),
+  [RightClickMenuKey.InsertDownEmpty]: (params, { tableInstance }) => insertBelow(tableInstance, params, true),
   [RightClickMenuKey.DeleteRow]: (params, { tableInstance }) => {
     const selectCells = tableInstance.getSelectedCellInfos() || [];
-    const selected = selectCells.flat(1);
-    const recordIndex = tableInstance.getRecordShowIndexByCell(0, params.row);
-    if (recordIndex < 0) {
-      return;
-    }
-    if (selected.length && VTableFeatureUtils.cellIsSelectRange({ tableInstance, ...params, selectCells })) {
-      const rows = Array.from(new Set(selected.map(({ row }) => row)))
-        .sort((a, b) => b - a)
-        .map(row => tableInstance.getRecordShowIndexByCell(0, row))
-        .filter(idx => idx >= 0);
-      rows.forEach(idx => tableInstance.records.splice(idx, 1));
-    } else {
-      tableInstance.records.splice(recordIndex, 1);
-    }
+    const rows = VTableFeatureUtils.cellIsSelectRange({ tableInstance, ...params, selectCells })
+      ? new Set(selectCells.flat().map(cell => cell.row))
+      : new Set([params.row]);
+    const targets = Array.from(rows, row => sourceRows(tableInstance, row, params.col)).filter(Boolean);
+    if (!targets.length) return;
     tableInstance.selectCells([]);
-    tableInstance.setRecords(tableInstance.records);
+    const { dataSource } = tableInstance;
+    if (dataSource.dataConfig?.filterRules?.length || dataSource.dataConfig?.groupByRules?.length || tableInstance.sortState) {
+      // 同一对象可能在源数组出现多次，只移除选中的次数。一次压缩数组，避免逐行移动尾部。
+      const groups = new Map<WholeRow[], Map<WholeRow, number>>();
+      for (const { siblings, record } of targets) {
+        if (!groups.has(siblings)) groups.set(siblings, new Map());
+        const selected = groups.get(siblings)!;
+        selected.set(record, (selected.get(record) ?? 0) + 1);
+      }
+      for (const [siblings, selected] of groups) {
+        let write = 0;
+        for (const record of siblings) {
+          const count = selected.get(record) ?? 0;
+          if (count) selected.set(record, count - 1);
+          else siblings[write++] = record;
+        }
+        siblings.length = write;
+      }
+      tableInstance.setRecords(dataSource.dataSourceObj.records as typeof tableInstance.records);
+    } else {
+      tableInstance.deleteRecords(targets.map(target => target.index) as number[] | number[][]);
+    }
   }
 };
 
@@ -158,8 +189,8 @@ export const rightClickMenu = {
     params?: VTable.TYPES.MenuListItem[] | ((field: string, row: number, col: number) => VTable.TYPES.MenuListItem[])
   ) => {
     return (field: string, row: number, col: number) => {
-      params = typeof params == 'function' ? params(field, row, col) : params;
-      const menus = VTableFeatureUtils.mergeMenu(getDefaultCellMenu(field, row, col), params);
+      const custom = typeof params === 'function' ? params(field, row, col) : params;
+      const menus = VTableFeatureUtils.mergeMenu(getDefaultCellMenu(field, row, col), custom);
       return (menus.length ? menus : undefined) as VTable.TYPES.MenuListItem[];
     };
   },

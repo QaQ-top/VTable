@@ -5,17 +5,18 @@ import {
   TableEventHandlersReturnMap,
 } from '@visactor/vtable/es/ts-types';
 import { CustomEvent, CustomEventName, MosaicOptions, OnChainVTableProps } from './types';
-import { VTableFeatureUtils } from './feature';
 import { matchesMosaicValue, resolveMosaic } from './feature/mosaic';
 import type { CustomEditor, SelectEditor } from './editor';
 import { WholeRow } from './feature/types';
 import type { ReactNode } from 'react';
 import type { IEditor } from '@visactor/vtable-editors';
-import { getEditStyleFieldEntry } from '@visactor/vtable/es/data/DataSource';
+import { getEditStyleFieldEntry, resolveRecordField, setRecordFieldValue } from '@visactor/vtable/es/data/DataSource';
+import { cloneDeep } from 'lodash';
+import { generateSecureUUID } from 'onchain-utility';
 
 
 type Options<Row extends WholeRow> = ListTableConstructorOptions &
-  Pick<OnChainVTableProps<Row>, 'rowKey' | 'namespace' | 'extra' | 'cellStyles' | 'mosaic'>;
+  Pick<OnChainVTableProps<Row>, 'rowKey' | 'namespace' | 'extra' | 'cellStyles' | 'mosaic' | 'iconfont'>;
 
 export class ListTable<Row extends WholeRow> extends BasicsListTable {
   readonly rowKey: string;
@@ -46,21 +47,29 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     this.namespace = typeof options.namespace == 'function' ? options.namespace() : options.namespace!;
   }
 
-  getInsertionRecords(param: number | Row[]) {
-    if (param instanceof Array) {
-      return param.map((i) => ({ ...i, [this.rowKey]: `${Date.now()}-${Math.random()}` }));
+  getInsertionRecords(param: number | Row[], row = this.columnHeaderLevelCount): Row[] {
+    const assignKeys = (record: WholeRow) => {
+      record[this.rowKey] = generateSecureUUID();
+      if (this.dataSource.rowHierarchyType === 'tree' && Array.isArray(record.children)) {
+        delete record.filteredChildren;
+        record.children.forEach(assignKeys);
+      }
+    };
+    const copy = (source: Row) => {
+      const record = cloneDeep(source);
+      assignKeys(record);
+      return record;
+    };
+    if (Array.isArray(param)) return param.map(copy);
+    const defaults = {} as Row;
+    for (let col = this.leftRowSeriesNumberCount; col < this.colCount; col++) {
+      const field = this.getBodyColumnDefine(col, row)?.field;
+      if (typeof field !== 'number' && typeof field !== 'string' && !Array.isArray(field)) continue;
+      const editor = this.resolveEditor(col, row) as CustomEditor<React.FC, Row> | undefined;
+      const value = editor?.options?.attr?.defValue;
+      setRecordFieldValue(defaults, field, value === '' ? null : value ?? null);
     }
-    const keyValues = this.columns.map((column, colIdx) => {
-      const { col } = VTableFeatureUtils.getCellAddressByIndex({ tableInstance: this, colIdx, rowIdx: 0 });
-      const editor = this.getEditor(col, 0);
-      const defValue = editor?.options?.attr?.defValue;
-      return {
-        [String(column.field)]: defValue === '' ? null : defValue || null,
-      };
-    });
-    return Array(param)
-      .fill(null)
-      .map(() => Object.assign({ [this.rowKey]: `${Date.now()}-${Math.random()}` }, ...keyValues));
+    return Array.from({ length: param }, () => copy(defaults));
   }
 
   isMosaicValue(value: unknown): boolean {
@@ -75,9 +84,9 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   private getMosaicMarker(col: number, row: number, value = super.getCellOriginValue(col, row)) {
     if (this.isMosaicValue(value)) return value;
     if (!this.options.editStyle) return undefined;
-    const field = this.getBodyColumnDefine(col, row)?.field;
-    if (field == null) return undefined;
     const record = this.getCellOriginRecord(col, row);
+    const field = resolveRecordField(record, this.getBodyColumnDefine(col, row)?.field, col, this);
+    if (field == null) return undefined;
     const { latest, saved } = this.options.editStyle;
     return [
       this.getCellEditStyleOriginalValue(col, row),

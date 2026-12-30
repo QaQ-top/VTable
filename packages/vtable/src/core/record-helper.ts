@@ -35,6 +35,7 @@ type ChangeCellTargetSnapshot = {
   col: number;
   row: number;
   isHeader: boolean;
+  record?: unknown;
   recordIndex?: number | number[];
   field?: any;
 };
@@ -67,10 +68,24 @@ function isTargetCellSnapshotCurrent(table: ListTable, snapshot: ChangeCellTarge
   return isSameRecordIndex(snapshot.recordIndex, recordIndex) && snapshot.field === field;
 }
 
-function areTargetCellSnapshotsCurrent(table: ListTable, snapshots: ChangeCellTargetSnapshot[][]): boolean {
+function areTargetCellSnapshotsCurrent(
+  table: ListTable,
+  snapshots: ChangeCellTargetSnapshot[][],
+  oldValues?: (string | number)[][]
+): boolean {
   for (let i = 0; i < snapshots.length; i++) {
     for (let j = 0; j < snapshots[i].length; j++) {
-      if (!isTargetCellSnapshotCurrent(table, snapshots[i][j])) {
+      const target = snapshots[i][j];
+      if (!isTargetCellSnapshotCurrent(table, target)) {
+        return false;
+      }
+      // 等待异步校验期间，同一位置可能已换行或写入新值。
+      if (
+        oldValues &&
+        !target.isHeader &&
+        (table.getCellOriginRecord(target.col, target.row) !== target.record ||
+          !Object.is(table.getCellOriginValue(target.col, target.row), oldValues[i][j]))
+      ) {
         return false;
       }
     }
@@ -258,7 +273,8 @@ export async function listTableChangeCellValues(
       const recordShowIndex = table.getRecordShowIndexByCell(col, row);
       const recordIndex = recordShowIndex >= 0 ? table.dataSource.getIndexKey(recordShowIndex) : undefined;
       const { field } = table.internalProps.layoutMap.getBody(col, row);
-      rowTargetSnapshots.push({ col, row, isHeader, recordIndex, field });
+      const record = shouldCancel && workOnEditableCell && !isHeader ? table.getCellOriginRecord(col, row) : undefined;
+      rowTargetSnapshots.push({ col, row, isHeader, recordIndex, field, record });
     }
   }
 
@@ -273,6 +289,7 @@ export async function listTableChangeCellValues(
   }[] = [];
 
   const preValidatedCellResults: boolean[][] | null = shouldCancel && workOnEditableCell ? [] : null;
+  let awaitedValidation = false;
   if (preValidatedCellResults) {
     for (let i = 0; i < values.length; i++) {
       if (shouldCancel?.()) {
@@ -294,7 +311,9 @@ export async function listTableChangeCellValues(
           const value = rowValues[j];
           const maybePromiseOrValue =
             editor?.validateValue?.(value, oldValue, { col: startCol + j, row: startRow + i }, table) ?? true;
-          const validateResult = isPromise(maybePromiseOrValue) ? await maybePromiseOrValue : maybePromiseOrValue;
+          const asyncResult = isPromise(maybePromiseOrValue);
+          awaitedValidation ||= asyncResult;
+          const validateResult = asyncResult ? await maybePromiseOrValue : maybePromiseOrValue;
           if (shouldCancel?.()) {
             return changedCellResults;
           }
@@ -305,7 +324,7 @@ export async function listTableChangeCellValues(
       }
     }
   }
-  if (shouldCancel?.() || !areTargetCellSnapshotsCurrent(table, targetSnapshots)) {
+  if (shouldCancel?.() || !areTargetCellSnapshotsCurrent(table, targetSnapshots, awaitedValidation ? oldValues : undefined)) {
     return changedCellResults;
   }
 

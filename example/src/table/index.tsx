@@ -7,7 +7,7 @@ import type { ITextStyleOption } from '@visactor/vtable/es/ts-types';
 import { ListTable } from './ListTable';
 import { registerAll } from './editor';
 import { generateFillHandle, generateTooltip, rightClickMenu, VTableFeatureUtils } from './feature';
-import { omit } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import { useIconfontReady } from '../component';
 import { generateSecureUUID } from 'onchain-utility';
 import { renderMosaic, resolveMosaic } from './feature/mosaic';
@@ -140,7 +140,6 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
       rightClickMenu.generateDropDownMenu({ tableInstance }),
       generateTooltip(tableInstance, props.tooltip)
     ];
-    console.log('渲染');
     return () => {
       applied.current = null;
       unregisterEditors();
@@ -157,12 +156,16 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
 
   useEffect(() => {
     const current = applied.current;
-    if (current && current.columns !== columns) {
-      current.table.correctOptions.mosaic = resolveMosaic(props.mosaic);
+    if (!current) return;
+    const options = current.table.correctOptions;
+    if (current.columns !== columns || options.iconfont !== props.iconfont || !isEqual(options.editStyle, props.editStyle)) {
+      options.mosaic = resolveMosaic(props.mosaic);
+      options.editStyle = props.editStyle;
+      options.iconfont = props.iconfont;
       current.table.updateColumns(columns);
       current.columns = columns;
     }
-  }, [columns]);
+  }, [columns, props.editStyle, props.iconfont]);
 
   useEffect(() => {
     const current = applied.current;

@@ -1,5 +1,5 @@
 import { isEmptyValue } from '../../tools/util';
-import { getEditStyleFieldEntry } from '../../data/DataSource';
+import { getEditStyleFieldEntry, resolveRecordField } from '../../data/DataSource';
 import type { CellRange, FieldData } from '../../ts-types';
 import { isPromise } from '../../tools/helper';
 import type { BaseTableAPI } from '../../ts-types/base-table';
@@ -67,7 +67,7 @@ export function getCellLatestInfo(
   const latestMap = editStyle.latest ? record[editStyle.latest] : undefined;
   const savedMap = editStyle.saved ? record[editStyle.saved] : undefined;
   if (!latestMap && !savedMap) return undefined;
-  const field = table.getBodyColumnDefine(sourceCol, sourceRow)?.field;
+  const field = resolveRecordField(record, table.getBodyColumnDefine(sourceCol, sourceRow)?.field, sourceCol, table);
   if (field == null) return undefined;
   const latest = getEditStyleFieldEntry(latestMap, field);
   const saved = getEditStyleFieldEntry(savedMap, field);

@@ -19,7 +19,7 @@ VTable 原生不内置"最新值 vs 旧值"对比渲染。本仓库在 `packages
 - 下层空 → 单行：仅上层（新建场景）
 - 上下均非空 → 两行：上层 + 下层带删除线
 
-上层颜色：`latestColor`（默认 `#229633`）/ `savedColor`（默认 `#FF5600`）。删除线颜色：`decorationColor`（默认 `#ff4d4f`，通过 VRender 源码补丁与 `fill` 解耦）。
+上层颜色由 `latestColor`（默认 `#229633`）和 `savedColor`（默认 `#FF5600`）控制。删除线使用独立的 VLine，颜色由 `decorationColor`（默认 `#ff4d4f`）控制。
 
 ## 接入用法
 
@@ -113,7 +113,7 @@ export function computeLatestRowMinHeight(row, table): number {
 
 ### 7. `packages/vtable/src/core/BaseTable.ts`
 
-新增 `_featureResizedRowMap: Set<number>`（在 `internalProps` 上），记录所有被 editStyle 撑高过的行号：
+`internalProps._featureResizedRowMap` 只记录当前仍受双行内容约束的行号。实际行高取用户设定值与内容最小高度中的较大值。恢复单行后解除双行限制，保留用户设定。
 
 - `_setRowHeight(row, height)` —— 当 `latestMinHeight > 0`（即该行有 editStyle 内容）就把行号加入 `_featureResizedRowMap`；即使当前传入高度已经 ≥ `latestMinHeight` 也要标记，避免后续 `getRowsHeight` 快路径用 `defaultRowHeight * count` 覆盖掉 `rowHeightsMap` 里的两行高度。
 - `getRowsHeight(startRow, endRow)` —— 快路径门禁额外加一条 `this.internalProps._featureResizedRowMap.size === 0`，命中就退回慢路径按 `rowHeightsMap` 逐行累加。
@@ -121,15 +121,6 @@ export function computeLatestRowMinHeight(row, table): number {
 ### 8. `packages/vtable/src/core/record-helper.ts` 和 `packages/vtable/src/PivotTable.ts`
 
 `changeCellValue` / `changeCellValues` / PivotTable 对应函数：原来只在 `isAutoRowHeight(row)` 时重算行高；新增 `else` 分支处理非 auto 行的 editStyle 变化场景，调用 `computeRowHeight` 拿到最新值并 `updateRowHeight` 把增量写回场景树。
-
-## VRender 源码补丁
-
-`packages/vtable/node_modules/@visactor/vrender-core/{cjs,es}/render/contributions/render/text-render.js` 中 `drawUnderLine`：
-
-- 原 `stroke = fill` 改为 `stroke = attributes.decorationColor ?? fill`
-- 显式 `strokeOpacity = 1`
-
-这样删除线颜色独立于文字 `fill` 字段，saved 划线可保留原主题字色。
 
 ## 行为兼容性
 

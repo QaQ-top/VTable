@@ -131,6 +131,11 @@ function isRecordContainer(value: unknown): value is Record<PropertyKey, any> {
   return value !== null && typeof value === 'object';
 }
 
+/** 数组记录允许省略 field，序号列不占数据下标。 */
+export function resolveRecordField<T>(record: unknown, field: T, col: number, table: BaseTableAPI): T | number {
+  return (field === undefined || field === '') && Array.isArray(record) ? col - table.leftRowSeriesNumberCount : field;
+}
+
 /** 从 record 上读 editStyle 代理值（latest > saved）。
  * 命中返回 { value }（value 可为 undefined / null，代表显式清空），未命中返回 undefined */
 export function getEditStyleFieldValue(
@@ -152,13 +157,26 @@ export function getEditStyleFieldValue(
 /** 计算 editStyle 下的写入目标：editStyle.latest 配置则写到 record[editStyle.latest]，否则写原 record。
  * 首次写入会惰性创建 latest map（始终用 {}，与原 record 形态解耦），
  * 这样原始 record 的字段不被污染，getCellEditStyleOriginalValue 才能拿到干净的对比基准。 */
-function getEditStyleWriteTarget(record: any, editStyle: EditStyleOption | undefined): Record<string, any> {
+function getEditStyleWriteTarget(record: any, editStyle: EditStyleOption | undefined, field: FieldDef | number): Record<string, any> {
   if (!editStyle?.latest) return record;
   const key = editStyle.latest;
   // 行数据上可能没这个对象，或者既存但被写成了非对象（字符串/数字等脏数据），
   // 都需要重新创建并赋值回 record[key]，避免后续 setRecordFieldValue 写入失败
-  if (!record[key] || typeof record[key] !== 'object') {
-    record[key] = {};
+  if (!hasOwn(record, key) || !isRecordContainer(record[key])) {
+    setRecordProperty(record, key, {});
+  } else if (editStyle.saved && key !== editStyle.saved && record[key] === record[editStyle.saved]) {
+    setRecordProperty(record, key, { ...record[key] });
+  }
+  // latest 可能由浅拷贝得到。只复制写入路径上的容器，避免改动 saved 和原始值。
+  const path = getRecordFieldPath(field);
+  let target = record[key];
+  if (path && (Array.isArray(field) || !hasOwn(target, field as string))) {
+    for (const part of path.slice(0, -1)) {
+      if (!hasOwn(target, part) || !isRecordContainer(target[part])) break;
+      const child = target[part];
+      setRecordProperty(target, part, Array.isArray(child) ? child.slice() : { ...child });
+      target = target[part];
+    }
   }
   return record[key];
 }
@@ -469,8 +487,9 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     this.registerAggregator(AggregationType.NONE, NoneAggregator);
     this.registerAggregator(AggregationType.CUSTOM, CustomAggregator);
   }
-  updateColumns(columns: ColumnsDefine) {
+  updateColumns(columns: ColumnsDefine, options?: { editStyle?: EditStyleOption }) {
     this.columns = columns;
+    if (options) this.editStyle = options.editStyle;
   }
   _generateFieldAggragations() {
     const columnObjs = this.columns;
@@ -909,7 +928,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
         if (isPromise(record)) {
           return record
             .then(record => {
-              setRecordFieldValue(getEditStyleWriteTarget(record, editStyle), field, formatValue);
+              setRecordFieldValue(getEditStyleWriteTarget(record, editStyle, field), field, formatValue);
               return formatValue;
             })
             .catch((err: Error) => {
@@ -918,11 +937,11 @@ export class DataSource extends EventTarget implements DataSourceAPI {
             });
         }
         if (record) {
-          setRecordFieldValue(getEditStyleWriteTarget(record, editStyle), field, formatValue);
+          setRecordFieldValue(getEditStyleWriteTarget(record, editStyle, field), field, formatValue);
         } else {
           this.records[dataIndex as number] = this.addRecordRule === 'Array' ? [] : {};
           setRecordFieldValue(
-            getEditStyleWriteTarget(this.records[dataIndex as number], editStyle),
+            getEditStyleWriteTarget(this.records[dataIndex as number], editStyle, field),
             field,
             formatValue
           );
@@ -977,10 +996,10 @@ export class DataSource extends EventTarget implements DataSourceAPI {
       }
       const editStyle = table?.options?.editStyle;
       if (record) {
-        setRecordFieldValue(getEditStyleWriteTarget(record, editStyle), field, formatValue);
+        setRecordFieldValue(getEditStyleWriteTarget(record, editStyle, field), field, formatValue);
       } else if (rawRecords && typeof recordIndex === 'number') {
         rawRecords[recordIndex] = this.addRecordRule === 'Array' ? [] : {};
-        setRecordFieldValue(getEditStyleWriteTarget(rawRecords[recordIndex], editStyle), field, formatValue);
+        setRecordFieldValue(getEditStyleWriteTarget(rawRecords[recordIndex], editStyle, field), field, formatValue);
       }
     }
   }
@@ -1806,6 +1825,12 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     table?: BaseTableAPI
   ): FieldData {
     const editStyle = table?.options?.editStyle ?? this.editStyle;
+    if (editStyle && isPromise(record)) {
+      return record.then(value => this.readFieldWithEditStyle(value, index, field, col, row, table));
+    }
+    if (editStyle && table && col !== undefined) {
+      field = resolveRecordField(record, field, col, table);
+    }
     const editStyleHit = getEditStyleFieldValue(record, field, editStyle);
     if (editStyleHit !== undefined) {
       return editStyleHit.value;
@@ -1968,6 +1993,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
                 : parent.children.splice(sourceI, 1);
               sourceIds.unshift(targetI, 0);
               Array.prototype.splice.apply(parent.filteredChildren ?? parent.children, sourceIds);
+              this.moveRecordSnapshots(sourceI, targetI, sourceIndexs);
             }
           } else {
             const sourceIds = this.records.splice(sourceI, 1);
@@ -1975,6 +2001,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
             // 把records变成一个适合splice的数组（包含splice前2个参数的数组） 以通过splice来插入到source数组
             sourceIds.unshift(targetI, 0);
             Array.prototype.splice.apply(this.records, sourceIds);
+            this.moveRecordSnapshots(sourceI, targetI);
           }
         } else {
           this.exchangeRecordData(sourceIndex, targetIndex);
@@ -1984,17 +2011,27 @@ export class DataSource extends EventTarget implements DataSourceAPI {
       } else {
         this.exchangeRecordData(sourceIndex, targetIndex);
       }
-      // 换位后旧 index 上的快照指向的 record 已经换了位置，
-      // 不清会让 getRawRecord 在新 index 上命中错位 snapshot，把 editStyle.latest 渲染到错行
-      this.beforeChangedRecordsMap.clear();
     }
   }
 
-  /**
-   * @description: 交换源数据
-   * @param {number} sourceIndex 源索引
-   * @param {number} targetIndex 目标索引
-   */
+  /** 同级拖动时，原值快照和子树跟随实际移动的记录。 */
+  private moveRecordSnapshots(start: number, end: number, parent: number[] = []) {
+    if (!this.beforeChangedRecordsMap.size || start === end) return;
+    const depth = parent.length;
+    const snapshots = Array.from(this.beforeChangedRecordsMap);
+    this.beforeChangedRecordsMap.clear();
+    for (const [key, value] of snapshots) {
+      const path = key.split(',').map(Number);
+      if (parent.every((part, i) => path[i] === part)) {
+        const pos = path[depth];
+        if (pos === start) path[depth] = end;
+        else if (pos > start && pos <= end) path[depth]--;
+        else if (pos < start && pos >= end) path[depth]++;
+      }
+      this.beforeChangedRecordsMap.set(path.join(','), value);
+    }
+  }
+
   exchangeRecordData(sourceIndex: number, targetIndex: number) {
     const sourceI = this.getRecordIndexPaths(sourceIndex) as number;
     const targetI = this.getRecordIndexPaths(targetIndex) as number;
@@ -2004,6 +2041,7 @@ export class DataSource extends EventTarget implements DataSourceAPI {
     // 把records变成一个适合splice的数组（包含splice前2个参数的数组） 以通过splice来插入到source数组
     records.unshift(targetI, 0);
     Array.prototype.splice.apply(this.records, records);
+    this.moveRecordSnapshots(sourceI, targetI);
   }
 
   restoreTreeHierarchyState() {

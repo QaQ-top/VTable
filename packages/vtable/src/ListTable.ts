@@ -49,7 +49,7 @@ import type { IEmptyTipComponent } from './components/empty-tip/empty-tip';
 import { Factory } from './core/factory';
 import { getGroupByDataConfig } from './core/group-helper';
 import { DataSource, type CachedDataSource } from './data';
-import { getEditStyleFieldValue, getRecordFieldValue, getValueFromDeepArray } from './data/DataSource';
+import { getEditStyleFieldValue, getRecordFieldValue, getValueFromDeepArray, resolveRecordField } from './data/DataSource';
 import {
   listTableAddRecord,
   listTableAddRecords,
@@ -277,7 +277,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
     this.internalProps.headerHelper.setTableColumnsEditor();
     this._hasAutoImageColumn = undefined;
     this.refreshHeader();
-    this.dataSource.updateColumns?.(this.internalProps.columns);
+    this.dataSource.updateColumns?.(this.internalProps.columns, { editStyle: this.options.editStyle });
     if (this.records && checkHasAggregationOnColumnDefine(this.internalProps.columns)) {
       this.dataSource.processRecords(this.dataSource.dataSourceObj?.records ?? this.dataSource.dataSourceObj);
     }
@@ -693,10 +693,11 @@ export class ListTable extends BaseTable implements ListTableAPI {
     if (!layoutMap || layoutMap.isHeader(col, row) || layoutMap.isSeriesNumber(col, row) || layoutMap.isAggregation(col, row)) {
       return null;
     }
-    const field = this.getBodyColumnDefine(col, row)?.field;
-    if (field == null) return null;
-    const record = this.getCellRawRecord(col, row) as Record<string, any> | undefined;
+    // 草稿独立写在 latest 层，原字段仍在当前记录上。筛选后旧行号可能指向别的快照。
+    const record = this.options.editStyle?.latest ? this.getCellOriginRecord(col, row) : this.getCellRawRecord(col, row);
     if (!record || typeof record !== 'object') return null;
+    const field = resolveRecordField(record, this.getBodyColumnDefine(col, row)?.field, col, this);
+    if (field == null) return null;
     return getRecordFieldValue(record, field);
   }
   /** 获取当前单元格在body部分的展示索引 即(row / col)-headerLevelCount。注：ListTable特有接口 */

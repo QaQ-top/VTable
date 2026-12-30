@@ -38,11 +38,20 @@ export class VTableFeatureUtils {
     selectCells?: VTable.TYPES.CellInfo[][];
   }) {
     selectCells = selectCells || tableInstance.getSelectedCellInfos() || [];
-    selectCells.forEach(cellInfos =>
-      cellInfos.forEach(({ col, row }) => {
-        tableInstance.changeCellValidationValue(col, row, '');
-      })
-    );
+    // 仅对连续矩形走批量校验，离散选区不能填充间隙。
+    const first = selectCells[0]?.[0];
+    const width = selectCells[0]?.length;
+    if (first && selectCells.every((cells, i) =>
+      cells.length === width && cells.every((cell, j) =>
+        cell.row === first.row + i && cell.col === first.col + j && cell.cellLocation === 'body'
+      )
+    )) {
+      void tableInstance.changeCellValidationValues(first.col, first.row, selectCells.map(cells => cells.map(() => '')));
+    } else {
+      selectCells.forEach(cells => cells.forEach(({ col, row }) => {
+        void tableInstance.changeCellValidationValue(col, row, '');
+      }));
+    }
     return selectCells;
   }
 
@@ -119,7 +128,7 @@ export class VTableFeatureUtils {
       hasHeader,
       hasNumberColumn,
       col: hasNumberColumn ? param.colIdx + 1 : param.colIdx,
-      row: hasHeader ? param.rowIdx + 1 : param.colIdx
+      row: param.rowIdx + param.tableInstance.columnHeaderLevelCount
     };
   }
 
