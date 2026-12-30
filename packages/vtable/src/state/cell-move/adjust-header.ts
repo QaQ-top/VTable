@@ -61,10 +61,10 @@ export function adjustMoveHeaderTarget(source: CellAddress, target: CellAddress,
   return target;
 }
 
-type ColumnMove = { sourceIndex: number; targetIndex: number; sourceSize: number };
+type IndexMove = { sourceIndex: number; targetIndex: number; sourceSize: number };
 
 /** targetIndex is the moved block's final starting index, not the pre-move target. */
-function getMovedColumnIndex(col: number, { sourceIndex, targetIndex, sourceSize }: ColumnMove): number {
+function getMovedIndex(col: number, { sourceIndex, targetIndex, sourceSize }: IndexMove): number {
   if (col >= sourceIndex && col < sourceIndex + sourceSize) {
     return targetIndex + col - sourceIndex;
   }
@@ -77,102 +77,54 @@ function getMovedColumnIndex(col: number, { sourceIndex, targetIndex, sourceSize
   return col;
 }
 
-export function adjustWidthResizedColMap(moveContext: ColumnMove, table: BaseTableAPI) {
+export function adjustWidthResizedColMap(moveContext: IndexMove, table: BaseTableAPI) {
   const resized = table.internalProps._widthResizedColMap;
   if (resized.size > 0) {
     const indices = Array.from(resized.keys()) as number[];
     resized.clear();
-    indices.forEach(col => resized.add(getMovedColumnIndex(col, moveContext)));
+    indices.forEach(col => resized.add(getMovedIndex(col, moveContext)));
   }
 }
 
-export function adjustColWidthsLimit(moveContext: ColumnMove, table: ListTable) {
+export function adjustColWidthsLimit(moveContext: IndexMove, table: ListTable) {
   // Preserve both definition-based and runtime min/max constraints, including manually resized columns.
   const limits: ListTable['colWidthsLimit'] = {};
   Object.entries(table.colWidthsLimit).forEach(([col, limit]) => {
-    limits[getMovedColumnIndex(Number(col), moveContext)] = limit;
+    limits[getMovedIndex(Number(col), moveContext)] = limit;
   });
   table.colWidthsLimit = limits;
 }
 
-export function adjustHeightResizedRowMap(
-  moveContext: { sourceIndex: number; targetIndex: number; sourceSize: number },
-  table: BaseTableAPI
-) {
-  // internalProps._heightResizedRowMap 中存储着被手动调整过行高的列号 这里也需要调整下存储的列号
-  if (table.internalProps._heightResizedRowMap.size > 0) {
-    // 获取当前所有被调整过行高的列号
-    const resizedRowIndexs = Array.from(table.internalProps._heightResizedRowMap.keys());
-    // 清空映射，准备重新添加调整后的列号
-    table.internalProps._heightResizedRowMap.clear();
-
-    for (let i = 0; i < resizedRowIndexs.length; i++) {
-      const rowIndex = resizedRowIndexs[i] as number;
-      // 根据列移动情况调整列号
-      let newRowIndex: number;
-      const { sourceIndex, targetIndex, sourceSize } = moveContext;
-      if (rowIndex >= sourceIndex && rowIndex < sourceIndex + sourceSize) {
-        // 如果行在移动源范围内，则调整到目标位置
-        newRowIndex = targetIndex + (rowIndex - sourceIndex);
-      } else if (sourceIndex < targetIndex) {
-        // 如果源位置在目标位置之前（向后移动）
-        if (rowIndex >= sourceIndex + sourceSize && rowIndex < targetIndex) {
-          // 在源位置之后、目标位置之前的行向前移动
-          newRowIndex = rowIndex - sourceSize;
-        } else if (rowIndex >= targetIndex) {
-          // 修复：目标位置之后的行需要向左移动（减去sourceSize）
-          // 原始逻辑错误：原来是保持不变 newRowIndex = rowIndex;
-          newRowIndex = rowIndex - sourceSize;
-        } else {
-          // 源位置之前的行保持不变
-          newRowIndex = rowIndex;
-        }
-      } else {
-        // 如果源位置在目标位置之后（向前移动）
-        if (rowIndex >= targetIndex && rowIndex < sourceIndex) {
-          // 在目标位置之后、源位置之后的行向后移动
-          newRowIndex = rowIndex + sourceSize;
-        } else if (rowIndex >= sourceIndex + sourceSize) {
-          // 源位置之后的行保持不变
-          newRowIndex = rowIndex;
-        } else {
-          // 目标位置之前的行保持不变
-          newRowIndex = rowIndex;
-        }
-      }
-
-      // 将调整后的行号添加到映射中
-      table.internalProps._heightResizedRowMap.add(newRowIndex);
-    }
+// 手动行高和调整标记必须使用同一份行号映射，避免插入相邻行时覆盖原有高度。
+function remapResizedRows(table: BaseTableAPI, mapRow: (row: number) => number | undefined) {
+  const { _heightResizedRowMap: resized, _editStyleManualHeights: heights } = table.internalProps;
+  if (!resized.size) return;
+  const entries = Array.from(resized, row => [row, heights?.get(row)] as const);
+  resized.clear();
+  heights?.clear();
+  for (const [row, height] of entries) {
+    const next = mapRow(row);
+    if (next === undefined) continue;
+    resized.add(next);
+    if (height !== undefined) heights.set(next, height);
   }
 }
 
+export function adjustHeightResizedRowMap(moveContext: IndexMove, table: BaseTableAPI) {
+  remapResizedRows(table, row => getMovedIndex(row, moveContext));
+}
+
 export function adjustHeightResizedRowMapWithAddRecordIndex(table: ListTable, recordIndex: number, records: any[]) {
-  const resizedRowIndexs = Array.from(table.internalProps._heightResizedRowMap.keys());
   const headerCount = table.transpose ? table.rowHeaderLevelCount : table.columnHeaderLevelCount;
-  const rowIndex = (recordIndex as number) + headerCount;
-  for (let i = 0; i < resizedRowIndexs.length; i++) {
-    if ((resizedRowIndexs[i] as number) >= (rowIndex as number)) {
-      table.internalProps._heightResizedRowMap.delete(resizedRowIndexs[i] as number);
-      table.internalProps._heightResizedRowMap.add((resizedRowIndexs[i] as number) + records.length);
-    }
-  }
+  const start = recordIndex + headerCount;
+  remapResizedRows(table, row => (row >= start ? row + records.length : row));
 }
 
 export function adjustHeightResizedRowMapWithDeleteRecordIndex(table: ListTable, recordIndexs: number[]) {
   const headerCount = table.transpose ? table.rowHeaderLevelCount : table.columnHeaderLevelCount;
   recordIndexs.sort((a, b) => b - a);
-  for (let i = 0; i < recordIndexs.length; i++) {
-    const rowIndex = (recordIndexs[i] as number) + headerCount;
-    const resizedRowIndexs = Array.from(table.internalProps._heightResizedRowMap.keys());
-    for (let j = 0; j < resizedRowIndexs.length; j++) {
-      if ((resizedRowIndexs[j] as number) === (rowIndex as number)) {
-        table.internalProps._heightResizedRowMap.delete(resizedRowIndexs[j] as number);
-      } else if ((resizedRowIndexs[j] as number) > (rowIndex as number)) {
-        table.internalProps._heightResizedRowMap.delete(resizedRowIndexs[j] as number);
-        table.internalProps._heightResizedRowMap.add((resizedRowIndexs[j] as number) - 1);
-      } else {
-      }
-    }
+  for (const index of recordIndexs) {
+    const removed = index + headerCount;
+    remapResizedRows(table, row => (row === removed ? undefined : row > removed ? row - 1 : row));
   }
 }

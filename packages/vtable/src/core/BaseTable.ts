@@ -57,7 +57,7 @@ import type {
   ListTableConstructorOptions
 } from '../ts-types';
 import { event, style as utilStyle } from '../tools/helper';
-import { computeLatestRowMinHeight } from '../scenegraph/layout/compute-row-height';
+import { computeLatestRowMinHeight, resolveManualRowHeight } from '../scenegraph/layout/compute-row-height';
 
 import { TABLE_EVENT_TYPE } from './TABLE_EVENT_TYPE';
 import { EventHandler } from '../event/EventHandler';
@@ -482,8 +482,8 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
     internalProps._colRangeWidthsMap = new Map();
     internalProps._widthResizedColMap = new Set();
     internalProps._heightResizedRowMap = new Set();
+    internalProps._editStyleManualHeights = new Map();
     internalProps._featureResizedRowMap = new Set();
-    internalProps._featureRowMaxHeight = new Map();
 
     this.colWidthsMap = new NumberMap();
     this.colContentWidthsMap = new NumberMap();
@@ -1602,29 +1602,14 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
     clearCache?: boolean,
     latestMinHeight = computeLatestRowMinHeight(row, this)
   ): void {
-    // editStyle 行：当前 2-line 最小值兜底；曾经被抬起过（latest/saved 切回无变化）则按历史最大高度兜底，
-    // 防止失去焦点后回缩；_featureResizedRowMap 标记让 getRowsHeight 退到慢路径，避免被 defaultRowHeight 累加覆盖
-    let floor = latestMinHeight;
+    // 只按当前仍有双行内容的单元格限制行高，还原后允许回到重新测量的单行高度。
     if (latestMinHeight > 0) {
       this.internalProps._featureResizedRowMap.add(row);
-    } else if (this.internalProps._featureResizedRowMap.has(row)) {
-      const historyMax = this.internalProps._featureRowMaxHeight.get(row) ?? 0;
-      if (historyMax > floor) {
-        floor = historyMax;
-      }
+      height = Math.max(height, latestMinHeight);
+    } else {
+      this.internalProps._featureResizedRowMap.delete(row);
     }
-    if (floor > 0 && height < floor) {
-      height = floor;
-    }
-    // this.rowHeightsMap.put(row, Math.round(height));
     this.rowHeightsMap.put(row, this.options.customConfig?._disableColumnAndRowSizeRound ? height : Math.round(height));
-    // 记录 editStyle 行的最大高度，给后续 latestMinHeight=0 时兜底用
-    if (this.internalProps._featureResizedRowMap.has(row)) {
-      const cur = this.internalProps._featureRowMaxHeight.get(row) ?? 0;
-      if (height > cur) {
-        this.internalProps._featureRowMaxHeight.set(row, height);
-      }
-    }
     // 清楚影响缓存
     if (clearCache) {
       this._clearRowRangeHeightsMap(row);
@@ -1632,7 +1617,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
   }
 
   setRowHeight(row: number, height: number) {
-    this.scenegraph.setRowHeight(row, height);
+    this.scenegraph.setRowHeight(row, resolveManualRowHeight(row, height, this));
     this.scenegraph.updateChartSizeForResizeRowHeight(row);
     this.internalProps._heightResizedRowMap.add(row); // add resize tag
   }
@@ -1663,7 +1648,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
       !this.hasAutoImageColumn() &&
       !isDefaultRowHeightIsAuto &&
       this.internalProps._heightResizedRowMap.size === 0 &&
-      // editStyle 撑高过的行也要走慢路径，否则 body 段会按 defaultRowHeight 累加，覆盖 rowHeightsMap 里的真实高度
+      // editStyle 撑高的行需要按实际高度累加。
       this.internalProps._featureResizedRowMap.size === 0
     ) {
       /** 底部冻结开始行 */
@@ -2964,6 +2949,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
 
     if (updateConfig?.clearRowHeightCache) {
       internalProps._heightResizedRowMap.clear();
+      internalProps._editStyleManualHeights.clear();
       internalProps._rowHeightsMap = new NumberRangeMap(this);
       internalProps._rowRangeHeightsMap = new Map();
       internalProps._colRangeWidthsMap = new Map();

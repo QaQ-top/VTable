@@ -176,7 +176,7 @@ export function listTableChangeCellValue(
       const oldHeight = table.getRowHeight(row);
       const newHeight = computeRowHeight(row, 0, table.colCount - 1, table);
       table.scenegraph.updateRowHeight(row, newHeight - oldHeight);
-    } else if (!table.internalProps._heightResizedRowMap.has(row)) {
+    } else if (!table.internalProps._heightResizedRowMap.has(row) || table.options.editStyle) {
       // 非 auto 行（defaultRowHeight 是数字）：editStyle 内容从「创建」变「值修改」等场景必须重算行高，
       // 否则行高停在初始的 defaultRowHeight，双行内容会被 clip；computeRowHeight 内部已经处理 latest 最小行高
       const oldHeight = table.getRowHeight(row);
@@ -495,7 +495,7 @@ export async function listTableChangeCellValues(
     const rows: number[] = [];
     const deltaYs: number[] = [];
     for (let sRow = startRow; sRow <= range.end.row; sRow++) {
-      if (!table.internalProps._heightResizedRowMap.has(sRow)) {
+      if (!table.internalProps._heightResizedRowMap.has(sRow) || table.options.editStyle) {
         const oldHeight = table.getRowHeight(sRow);
         const newHeight = computeRowHeight(sRow, 0, table.colCount - 1, table);
         if (newHeight !== oldHeight) {

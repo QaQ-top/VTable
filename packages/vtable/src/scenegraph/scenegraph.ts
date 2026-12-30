@@ -560,6 +560,7 @@ export class Scenegraph {
   createSceneGraph(skipRowHeightClear = false) {
     if (!skipRowHeightClear) {
       this.table.rowHeightsMap.clear();
+      this.table.internalProps._featureResizedRowMap.clear();
       this.table.internalProps.layoutMap.clearCellRangeMap();
     }
 
@@ -2739,14 +2740,14 @@ export class Scenegraph {
       (this.table.autoFillHeight && (this.table.getAllRowsHeight() <= this.table.tableNoFrameHeight || isNotFillHeight))
     ) {
       this.table.scenegraph.recalculateRowHeights();
-    } else if (this.table.isAutoRowHeight(this.table.columnHeaderLevelCount)) {
+    } else if (this.table.isAutoRowHeight(this.table.columnHeaderLevelCount) || this.table.options.editStyle) {
       // if (updateCells.length > 0) {
       //   this.table.scenegraph.recalculateRowHeights();
       // }
       for (let i = 0; i < updateRows.length; i++) {
         const row = updateRows[i];
         // const oldHeight = this.table.getRowHeight(row);
-        const oldHeight = this.table.rowHeightsMap.get(row); // 避免在小数情况下的自动取整
+        const oldHeight = this.table.rowHeightsMap.get(row) ?? this.table.getRowHeight(row);
         const newHeight = computeRowHeight(row, 0, this.table.colCount - 1, this.table);
         if (
           (row >= this.proxy.rowStart && row <= this.proxy.rowEnd) ||

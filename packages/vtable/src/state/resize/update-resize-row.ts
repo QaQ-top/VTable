@@ -1,8 +1,10 @@
 import type { ListTable } from '../../ListTable';
 import type { PivotHeaderLayoutMap } from '../../layout/pivot-header-layout';
 import { flushCornerCustomMergeContentUpdates } from '../../scenegraph/utils/corner-custom-merge';
+import type { CornerCustomMergeRangeUpdateMap } from '../../scenegraph/utils/corner-custom-merge';
 import type { IndicatorData } from '../../ts-types/list-table/layout-map/api';
 import type { StateManager } from '../state';
+import { resolveManualRowHeight } from '../../scenegraph/layout/compute-row-height';
 
 // rowResizeType?: 'row' | 'indicator' | 'all' | 'indicatorGroup';
 export function updateResizeRow(xInTable: number, yInTable: number, state: StateManager) {
@@ -69,6 +71,14 @@ export function updateResizeRow(xInTable: number, yInTable: number, state: State
   state.table.scenegraph.updateNextFrame();
 }
 
+function resizeBodyRow(state: StateManager, row: number, delta: number, pending: CornerCustomMergeRangeUpdateMap) {
+  const { table } = state;
+  const current = table.getRowHeight(row);
+  const height = resolveManualRowHeight(row, current + delta, table, state.rowResize.minHeights);
+  table.scenegraph.updateRowHeight(row, height - current, undefined, pending);
+  table.internalProps._heightResizedRowMap.add(row);
+}
+
 function updateResizeColForRow(detaY: number, state: StateManager) {
   const pendingCornerCustomMergeRanges = new Map();
   if (state.table.heightMode === 'adaptive' && state.rowResize.row < state.table.rowCount - 1) {
@@ -78,8 +88,7 @@ function updateResizeColForRow(detaY: number, state: StateManager) {
     state.table.internalProps._heightResizedRowMap.add(state.rowResize.row);
     state.table.internalProps._heightResizedRowMap.add(state.rowResize.row + 1);
   } else {
-    state.table.scenegraph.updateRowHeight(state.rowResize.row, detaY, undefined, pendingCornerCustomMergeRanges);
-    state.table.internalProps._heightResizedRowMap.add(state.rowResize.row);
+    resizeBodyRow(state, state.rowResize.row, detaY, pendingCornerCustomMergeRanges);
   }
   flushCornerCustomMergeContentUpdates(pendingCornerCustomMergeRanges, state.table);
 }
@@ -96,8 +105,7 @@ function updateResizeColForAll(detaY: number, state: StateManager) {
     //     continue;
     //   }
     // }
-    state.table.scenegraph.updateRowHeight(row, detaY, undefined, pendingCornerCustomMergeRanges);
-    state.table.internalProps._heightResizedRowMap.add(row);
+    resizeBodyRow(state, row, detaY, pendingCornerCustomMergeRanges);
   }
   flushCornerCustomMergeContentUpdates(pendingCornerCustomMergeRanges, state.table);
 }

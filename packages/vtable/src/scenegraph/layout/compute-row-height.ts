@@ -136,6 +136,7 @@ export function computeRowsHeight(
         ) &&
         !(table.options as ListTableConstructorOptions).customComputeRowHeight &&
         !(table.options as ListTableConstructorOptions).rowHeightConfig &&
+        !table.options.editStyle &&
         checkFixedStyleAndNoWrap(table, rowStart)
       ) {
         // check fixed style and no wrap situation, fill all row width single compute
@@ -204,6 +205,10 @@ export function computeRowsHeight(
     rowEnd = rowEnd ?? table.rowCount - 1;
     if (table.options.editStyle?.latest || table.options.editStyle?.saved) {
       for (let row = rowStart; row <= rowEnd; row++) {
+        if (table.internalProps._editStyleManualHeights.has(row)) {
+          table._setRowHeight(row, computeRowHeight(row, 0, table.colCount - 1, table));
+          continue;
+        }
         const latestMinHeight = computeLatestRowMinHeight(row, table);
         if (latestMinHeight > 0 && table.getRowHeight(row) < latestMinHeight) {
           table._setRowHeight(row, latestMinHeight, false, latestMinHeight);
@@ -364,10 +369,33 @@ export function computeRowsHeight(
 
 export function computeRowHeight(row: number, startCol: number, endCol: number, table: BaseTableAPI): number {
   if (table.internalProps._heightResizedRowMap.has(row)) {
+    const requested = table.internalProps._editStyleManualHeights?.get(row);
+    if (requested !== undefined) {
+      return Math.max(requested, measureRowContent(row, 0, table.colCount - 1, table));
+    }
     return getRowHeightWithLatestFloor(row, table, table.getRowHeight(row));
   }
 
   return computeRowHeightInternal(row, startCol, endCol, table, true);
+}
+
+/** 仅在用户调整行高时保存请求值，自动重算不能覆盖它。 */
+export function resolveManualRowHeight(
+  row: number,
+  height: number,
+  table: BaseTableAPI,
+  dragMinHeights?: Map<number, number>
+): number {
+  if (!table.options.editStyle || !table.isListTable() || row < table.columnHeaderLevelCount) {
+    return height;
+  }
+  table.internalProps._editStyleManualHeights.set(row, height);
+  let minimum = dragMinHeights?.get(row);
+  if (minimum === undefined) {
+    minimum = measureRowContent(row, 0, table.colCount - 1, table);
+    dragMinHeights?.set(row, minimum);
+  }
+  return Math.max(height, minimum);
 }
 
 /**
@@ -439,7 +467,6 @@ function computeRowHeightInternal(
     return table.getDefaultRowHeight(row) as number;
   }
 
-  let maxHeight;
   if (enableCustomCompute && table.options.customComputeRowHeight) {
     let realHeight: number;
     let hasRealHeight = false;
@@ -471,12 +498,19 @@ function computeRowHeightInternal(
     const rowHeightConfig = table.internalProps.rowHeightConfig.find((item: { key: number }) => item.key === row);
     if (rowHeightConfig) {
       if (!table.internalProps._heightResizedRowMap.has(row)) {
-        table._setRowHeight(row, rowHeightConfig.height);
+        const height = resolveManualRowHeight(row, rowHeightConfig.height, table);
+        table._setRowHeight(row, height);
         table.internalProps._heightResizedRowMap.add(row); // add resize tag
+        return height;
       }
       return rowHeightConfig.height;
     }
   }
+  return measureRowContent(row, startCol, endCol, table);
+}
+
+function measureRowContent(row: number, startCol: number, endCol: number, table: BaseTableAPI): number {
+  let maxHeight;
   // 如果是透视图
   if (
     table.isPivotChart() &&

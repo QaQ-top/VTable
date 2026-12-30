@@ -137,6 +137,7 @@ export class StateManager {
     isRightFrozen?: boolean;
   };
   rowResize: {
+    minHeights?: Map<number, number>;
     row: number;
     /** x坐标是相对table内坐标 */
     y: number;
@@ -873,6 +874,7 @@ export class StateManager {
   }
 
   endResizeRow() {
+    this.rowResize.minHeights = undefined;
     setTimeout(() => {
       this.rowResize.resizing = false;
     }, 0);
@@ -882,6 +884,7 @@ export class StateManager {
     this.table.scenegraph.updateNextFrame();
   }
   startResizeRow(row: number, x: number, y: number, isBottomFrozen?: boolean) {
+    this.rowResize.minHeights = this.table.options.editStyle ? new Map() : undefined;
     this.rowResize.resizing = true;
     this.rowResize.row = row;
     this.rowResize.y = y;
