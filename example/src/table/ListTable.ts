@@ -218,8 +218,8 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   getEditorDisplayOptions(col: number, row: number) {
-    if (this.correctOptions.mosaic?.scope !== 'value') return undefined;
-    const editor = super.getEditor(col, row) as SelectEditor<Row>;
+    if (this.correctOptions.mosaic?.scope !== 'value' && this.isMosaicProtectedCell(col, row)) return undefined;
+    const editor = this.resolveEditor(col, row) as SelectEditor<Row>;
     return editor?.options?.props?.options;
   }
 

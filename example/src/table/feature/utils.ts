@@ -5,10 +5,6 @@ import { isNil } from 'lodash';
 import { WholeRow } from './types';
 import { IGraphicAttribute, IGroupAttribute, ITextAttribute } from '@visactor/vtable/es/vrender';
 import { SelectProps } from 'antd';
-import { SelectEditor } from '../editor';
-
-/** getEditorOptions 按 table+field 维度缓存：同 table 同 field 第二次起直接返回、不再触发 getEditor；WeakMap 在 table GC 时自动释放 */
-const editorOptionsCache = new WeakMap<object, Map<string, SelectProps['options']>>();
 
 export class VTableFeatureUtils {
   /** 值非 null 且非 undefined */
@@ -66,31 +62,13 @@ export class VTableFeatureUtils {
     return selectCells.some(cellInfos => cellInfos.some(cellInfo => col === cellInfo.col && row === cellInfo.row));
   }
 
-  /**
-   * 从 cellInfo 拿到当前列的 editor.props.options（仅支持对象形式 editor: { props: { options: [...] } }）。
-   * 字符串（'Select'）和函数（({ table }) => new Editor(...)）形式拿不到，返回 undefined。
-   */
+  /** 函数形式的 editor 可以按行提供不同选项。静态选项可直接传给 getEditorLabel。 */
   static getEditorOptions<Row extends WholeRow>({
     table,
     col,
     row
   }: VTable.TYPES.CustomRenderFunctionArg<ListTable<Row>>): SelectProps['options'] {
-    const field = (table.getBodyColumnDefine(col, row) as { field?: string } | undefined)?.field;
-    let cache = editorOptionsCache.get(table as unknown as object);
-    if (!cache) {
-      cache = new Map();
-      editorOptionsCache.set(table as unknown as object, cache);
-    }
-    if (field && cache.has(field)) {
-      return cache.get(field)!;
-    }
-    const options = (table.correctOptions.mosaic?.scope === 'value' && table.isMosaicProtectedCell(col, row)
-        ? table.getEditorDisplayOptions(col, row)
-        : (table.getEditor(col, row) as SelectEditor<Row>)?.options?.props?.options) || [];
-    if (field) {
-      cache.set(field, options);
-    }
-    return options;
+    return table.getEditorDisplayOptions(col, row) ?? [];
   }
 
   /**

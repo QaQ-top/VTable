@@ -1,11 +1,12 @@
 import * as VTable from '@visactor/vtable';
+import { editors } from '@visactor/vtable/es/edit/editors';
 import * as VTableEditors from '@visactor/vtable-editors';
-import { InputNumber, Input, Tooltip, InputProps, InputNumberProps, SelectProps, Select, DatePicker, DatePickerProps } from 'antd';
+import { InputNumber, Input, Tooltip, InputProps, InputNumberProps, SelectProps, Select, DatePicker, DatePickerProps, theme } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import Validator, { Rule, RuleItem } from 'async-validator';
 import Styles from './index.module.less';
-import React, { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { ListTable } from '../ListTable';
 import { EditorSymbol } from '@/const';
 import { BasicsAttribute } from '@/utils/attribute';
@@ -24,8 +25,8 @@ const EditorFormTemplate = <T extends React.FC>({
     ref.current?.focus?.();
     closeCustomTooltip();
   }, []);
-  // antd Input/InputNumber 默认 32px 高 + 圆角；铺满容器且改为直角，调用方可用 style 覆盖
-  const style = { width: '100%', height: '100%', borderRadius: 0, ...props.style };
+  // 编辑器铺满直角单元格，其余样式继承 ConfigProvider。
+  const style = { width: '100%', height: '100%', ...props.style, borderRadius: 0 };
   // antd theme/locale 由 OnChainVTable 的 createPortal 自动从上层 ConfigProvider 拿，
   // 这里不再手动包 <ConfigProvider>
   return <Component {...props} style={style} ref={ref} />;
@@ -33,37 +34,26 @@ const EditorFormTemplate = <T extends React.FC>({
 
 const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: ReactNode }> = ({ verify, children }) => {
   type Verify = typeof verify;
-  const [text, setText] = useState('');
-  const [textColor, setTextColor] = useState<'#ff4d4f' | '#fca400' | '#0563b0' | '#333333'>('#333333');
-  const open = useMemo(() => Boolean(text), [text]);
+  const { token } = theme.useToken();
+  const [tip, setTip] = useState<{ type: Parameters<Verify['setTip']>[0]; text: string }>();
+  const colors = { error: token.colorError, warning: token.colorWarning, info: token.colorInfo };
   useEffect(() => {
     Object.assign<Verify, Pick<Verify, 'setTip' | 'close'>>(verify, {
-      setTip: (type, text) => {
-        setText(text);
-        if (type == 'error') {
-          setTextColor('#ff4d4f');
-        }
-        if (type == 'warning') {
-          setTextColor('#fca400');
-        }
-      },
-      close() {
-        setText('');
-      }
+      setTip: (type, text) => setTip({ type, text }),
+      close: () => setTip(undefined)
     });
-  }, []);
+  }, [verify]);
   return (
     <Tooltip
-      title={text}
-      open={open}
-      color="#fff"
+      title={tip?.text}
+      open={Boolean(tip?.text)}
+      color={token.colorBgElevated}
       placement="bottomLeft"
       align={{ offset: [0, 8] }}
       getPopupContainer={node => node.parentElement!}
       styles={{
         container: {
-          fontSize: 12,
-          color: textColor
+          color: tip && colors[tip.type]
         }
       }}
     >
@@ -163,7 +153,8 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
       },
       onBlur: <V extends any[]>(...params: V) => {
         this.focusing = false;
-        this.context?.endEdit();
+        // 取消编辑时移除控件也会触发失焦，避免对已结束的编辑再次提交。
+        if (this.editing) this.context?.endEdit();
         this.options?.props?.onBlur?.(...params);
       }
     };
@@ -176,7 +167,10 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     this.dataValue = context.value;
     this.container = container;
 
-    if (await this.isDisabled({ row, col })) {
+    const disabled = await this.isDisabled({ row, col });
+    if (this.context !== context || this.tableInstance.isReleased) return;
+    if (disabled) {
+      this.tableInstance.cancelEditCell();
       return;
     }
 
@@ -199,6 +193,8 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
   }
 
   onEnd() {
+    this.context = undefined;
+    this.focusing = false;
     this.validationId++;
     if (this.editing) {
       this.editing = false;
@@ -243,7 +239,9 @@ class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['value']
     if (this.tableInstance.isMosaicValue(value) || (position && this.tableInstance.isMosaicProtectedCell(position.col, position.row))) {
       return false;
     }
+    const context = this.context;
     return this.validate(value).then(successful => {
+      if (this.context !== context) return false;
       if (!successful) {
         this.setValue(position ? oldValue : this.dataValue);
       }
@@ -527,17 +525,17 @@ class CustomEditor<T extends React.FC, Row extends WholeRow> extends Editor<
 }
 
 function registerAll<Row extends WholeRow>(tableInstance: ListTable<Row>) {
-  [NumberEditor, InputEditor, DatePickerEditor].forEach(Editor => {
-    VTable.register.editor(
-      `${Editor.Name}/${tableInstance.namespace}`,
-      new Editor(tableInstance, {
-        required: true,
-        onDisabled() {
-          return false;
-        }
-      })
-    );
+  const registrations = [NumberEditor, InputEditor, DatePickerEditor].map(Editor => {
+    const name = `${Editor.Name}/${tableInstance.namespace}`;
+    const editor = new Editor(tableInstance, { required: true });
+    VTable.register.editor(name, editor);
+    return { name, editor };
   });
+  return () => {
+    for (const { name, editor } of registrations) {
+      if (editors[name] === editor) delete editors[name];
+    }
+  };
 }
 
 function getPositionStyles(rect: VTableEditors.RectProps) {
@@ -565,19 +563,17 @@ function monitorPositionChange<Row extends WholeRow>({
   const rect = { ...initialRect };
   const rowHeight = tableInstance.getRowHeight(row);
   const rowWidth = tableInstance.getColWidth(col);
-  const { height: canvasHeight, width: canvasWidth } = tableInstance.canvas;
+  // DOM 编辑器使用 CSS 像素，canvas.width/height 在高分屏上会乘设备像素比。
+  const { clientHeight, clientWidth } = tableInstance.canvas;
   const startScrollTop = tableInstance.getScrollTop();
   const startScrollLeft = tableInstance.getScrollLeft();
 
   const isFrozenColumn = tableInstance.isFrozenColumn(col, row);
   const isFrozenRow = tableInstance.isFrozenRow(col, row);
-  const frozenLayout = VTableFeatureUtils.getFrozenLayout({ tableInstance });
-
-  const minTop = frozenLayout.top;
-  const maxTop = Math.max(canvasHeight - rowHeight - frozenLayout.bottom, 0);
-  const minLeft = frozenLayout.left;
-  const maxLeft = Math.max(canvasWidth - rowWidth - frozenLayout.right, 0);
-  console.log(tableInstance, 'tableInstance');
+  const minTop = tableInstance.getFrozenRowsHeight();
+  const maxTop = Math.max(clientHeight - rowHeight - tableInstance.getBottomFrozenRowsHeight(), minTop);
+  const minLeft = tableInstance.getFrozenColsWidth();
+  const maxLeft = Math.max(clientWidth - rowWidth - tableInstance.getRightFrozenColsWidth(), minLeft);
   return tableInstance.on('scroll', ({ scrollLeft, scrollTop }) => {
     const change = {
       top: scrollTop - startScrollTop,

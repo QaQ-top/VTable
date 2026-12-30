@@ -133,7 +133,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
       });
     };
     props.extra?.onCreated?.({ tableInstance });
-    registerAll(tableInstance);
+    const unregisterEditors = registerAll(tableInstance);
     applied.current = { table: tableInstance, columns, records: props.records };
     const clears = [
       generateFillHandle(tableInstance),
@@ -143,6 +143,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
     console.log('渲染');
     return () => {
       applied.current = null;
+      unregisterEditors();
       clears.forEach(clear => clear());
       // 解决严格模式的多次渲染导致下 vrender 内引用 events 错误
       try {

@@ -303,6 +303,12 @@ const records = [
 type Record = (typeof records)[0];
 type Records = Record[];
 
+const iconOptions = [
+  { label: 'front-assistant', value: '1' },
+  { label: 'front-frameworkupdate', value: '2' },
+  { label: 'front-word', value: '3' }
+];
+
 const columns: VTableColumn<Record>[] = [
   {
     field: '230517143221027',
@@ -395,18 +401,9 @@ const columns: VTableColumn<Record>[] = [
     width: 120,
     minWidth: 120,
     style: { padding: [4, 5, 4, 5] },
-    editor: ({ table }) =>
-      new SelectEditor(table, {
-        props: {
-          options: [
-            { label: 'front-assistant', value: '1' },
-            { label: 'front-frameworkupdate', value: '2' },
-            { label: 'front-word', value: '3' }
-          ]
-        }
-      }),
+    editor: ({ table }) => new SelectEditor(table, { props: { options: iconOptions } }),
     render: (...[, cellInfo]) => {
-      const options = VTableFeatureUtils.getEditorOptions(cellInfo);
+      const options = iconOptions;
       const type = VTableFeatureUtils.getEditorLabel(options, cellInfo.value);
       return {
         rootContainer: (

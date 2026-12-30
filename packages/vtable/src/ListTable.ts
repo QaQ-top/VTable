@@ -1780,6 +1780,15 @@ export class ListTable extends BaseTable implements ListTableAPI {
     }
     Object.values(this.editorManager.cacheLastSelectedCellEditor).forEach((editor: IEditor) => editor?.onEnd?.());
     this.editorManager.cacheLastSelectedCellEditor = {};
+    const editor = this.resolveEditor(col, row);
+    if (editor) {
+      this.editorManager.cacheLastSelectedCellEditor[`${col}-${row}`] = editor;
+    }
+    return editor;
+  }
+
+  /** 仅读取编辑器定义，渲染其他行时不要结束当前单元格的编辑。 */
+  protected resolveEditor(col: number, row: number): IEditor {
     const define = this.getBodyColumnDefine(col, row);
     let editor = this.isHeader(col, row)
       ? (define as ColumnDefine)?.headerEditor ?? this.options.headerEditor
@@ -1797,9 +1806,6 @@ export class ListTable extends BaseTable implements ListTableAPI {
     }
     if (typeof editor === 'string') {
       editor = editors.get(editor);
-    }
-    if (editor) {
-      this.editorManager.cacheLastSelectedCellEditor[`${col}-${row}`] = editor as IEditor;
     }
     return editor as IEditor;
   }

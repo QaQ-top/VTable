@@ -274,6 +274,9 @@ export class EditManager {
         : this.table.getCellOriginValue(this.editCell.col, this.editCell.row);
       const target = e?.target as HTMLElement | undefined;
 
+      // 同一个 editor 可能在取消后马上复用，每次开始编辑都会创建新的 editCell。
+      const editCell = this.editCell;
+      const isCurrentEdit = () => this.editingEditor === editor && this.editCell === editCell && !this.table.isReleased;
       const maybePromiseOrValue = this.editingEditor.validateValue?.(
         newValue,
         oldValue,
@@ -287,16 +290,17 @@ export class EditManager {
         return new Promise((resolve, reject) => {
           maybePromiseOrValue
             .then(result => {
-              // if (result) {
-              //   this.doExit();
-              //   resolve(true);
-              // } else {
-              //   this.isValidatingValue = false;
-              //   resolve(false);
-              // }
+              if (!isCurrentEdit()) {
+                resolve(false);
+                return;
+              }
               dealWithValidateValue(result, this, oldValue, resolve);
             })
             .catch((err: Error) => {
+              if (!isCurrentEdit()) {
+                resolve(false);
+                return;
+              }
               this.isValidatingValue = false;
               console.error('VTable Error:', err);
               reject(err);
@@ -336,6 +340,7 @@ export class EditManager {
   }
 
   cancelEdit() {
+    this.isValidatingValue = false;
     if (this.editingEditor) {
       // TODO: 添加开发时弃用警告
       this.editingEditor.exit?.();
