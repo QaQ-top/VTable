@@ -8,6 +8,8 @@ enum EditorSymbol {
   Cascader = 'Cascader',
   TreeSelect = 'TreeSelect',
   Composite = 'Composite',
+  PopupSelect = 'PopupSelect',
+  TransferSelect = 'TransferSelect',
 }
 
 /** 右键菜单 menuKey */

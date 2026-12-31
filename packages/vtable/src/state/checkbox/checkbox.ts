@@ -1,3 +1,4 @@
+import { getRowSelectionProps, isRowSelectionField, ROW_SELECTION_FIELD } from '../../core/row-selection';
 import { isArray, isFunction, isNumber, isObject, isValid } from '@visactor/vutils';
 import type { StateManager } from '../state';
 import type { CheckboxColumnDefine, FieldDef, ListTableAPI } from '../../ts-types';
@@ -36,6 +37,9 @@ function setSingleCheckedState(
   checked: boolean | 'indeterminate',
   state: StateManager
 ) {
+  if (isRowSelectionField(state.table, field) && getRowSelectionProps(state.table, state.table.getCellRawRecord(col, row)).disabled) {
+    return;
+  }
   const recordIndex = state.table.getRecordShowIndexByCell(col, row);
   if (recordIndex >= 0) {
     const dataIndex = state.table.dataSource.getIndexKey(recordIndex).toString();
@@ -49,7 +53,33 @@ function setSingleCheckedState(
   }
 }
 
+export function getRowSelectionEntries(state: StateManager) {
+  const table = state.table;
+  const entries: { key: string; record: any }[] = [];
+  for (let row = table.columnHeaderLevelCount; row < table.rowCount; row++) {
+    const index = table.getRecordShowIndexByCell(0, row);
+    if (index < 0) {
+      continue;
+    }
+    const record = table.getCellRawRecord(0, row);
+    if (record && !getRowSelectionProps(table, record).disabled) {
+      entries.push({ key: table.dataSource.getIndexKey(index).toString(), record });
+    }
+  }
+  return entries;
+}
+
 export function setHeaderCheckedState(field: string | number, checked: boolean | 'indeterminate', state: StateManager) {
+  if (isRowSelectionField(state.table, field)) {
+    const entries = getRowSelectionEntries(state);
+    for (const { key } of entries) {
+      const value = state.checkedState.get(key) ?? {};
+      value[field] = checked;
+      state.checkedState.set(key, value);
+    }
+    state.headerCheckedState[field] = entries.length ? checked : false;
+    return;
+  }
   state.headerCheckedState[field] = checked;
   if (state.table.internalProps.enableCheckboxCascade) {
     state.checkedState?.forEach(recordCheckState => {
@@ -165,6 +195,9 @@ export function initCheckedState(records: any[], state: StateManager) {
   //如果没有明确指定check的状态 遍历所有数据获取到节点状态 确定这个header的check状态
   if (isNeedInitHeaderCheckedStateFromRecord) {
     initRecordCheckState(records, state);
+    if (isRowSelectionField(state.table, ROW_SELECTION_FIELD)) {
+      updateHeaderCheckedState(ROW_SELECTION_FIELD, state, 0, 0);
+    }
   }
 }
 
@@ -179,6 +212,13 @@ export function updateHeaderCheckedState(
   col: number,
   row: number
 ): boolean | 'indeterminate' {
+  if (isRowSelectionField(state.table, field)) {
+    const entries = getRowSelectionEntries(state);
+    const count = entries.filter(({ key }) => state.checkedState.get(key)?.[field] === true).length;
+    const checked = count === 0 ? false : count === entries.length ? true : 'indeterminate';
+    state.headerCheckedState[field] = checked;
+    return checked;
+  }
   let allChecked = true;
   let allUnChecked = true;
   let hasChecked = false;
@@ -255,6 +295,10 @@ export function setCellCheckboxState(
   checked: boolean | 'indeterminate',
   table: BaseTableAPI
 ) {
+  if (isRowSelectionField(table, table.getHeaderField(col, row)) && !table.isHeader(col, row) &&
+      getRowSelectionProps(table, table.getCellRawRecord(col, row)).disabled) {
+    return;
+  }
   const cellGroup = table.scenegraph.getCell(col, row);
   const checkbox =
     (cellGroup?.getChildByName('checkbox') as any) ||
@@ -313,9 +357,13 @@ export function setCheckboxStateByRecordIndex(
   checked: boolean | 'indeterminate',
   table: BaseTableAPI
 ) {
+  const isRowSelection = isRowSelectionField(table, field);
+  if (isRowSelection && getRowSelectionProps(table, getRecordByRecordIndex((table as any).records, recordIndex)).disabled) {
+    return;
+  }
   setRecordCheckboxState(recordIndex, field, checked, table.stateManager.checkedState);
 
-  if (table.internalProps.enableCheckboxCascade && checked !== 'indeterminate') {
+  if (!isRowSelection && table.internalProps.enableCheckboxCascade && checked !== 'indeterminate') {
     updateChildrenCheckboxStateByRecordIndex(recordIndex, field, checked, table);
     updateParentCheckboxStateByRecordIndex(recordIndex, field, table);
   }
@@ -488,7 +536,7 @@ function clearRecordCheckboxState(records: any[], field: FieldDef, table: BaseTa
   records.forEach((record, index) => {
     const recordIndex = parentIndex.length ? parentIndex.concat(index) : [index];
     const currentState = getRecordCheckboxState(recordIndex, record, field, table);
-    if (currentState !== false) {
+    if (currentState !== false && (!isRowSelectionField(table, field) || !getRowSelectionProps(table, record).disabled)) {
       setRecordCheckboxState(recordIndex, field, false, table.stateManager.checkedState);
     }
 
@@ -521,7 +569,9 @@ function updateVisibleCheckboxCellsByField(field: FieldDef, checked: boolean | '
   const cols = getCheckboxColsByField(field, bodyStartRow, table);
   for (let row = table.columnHeaderLevelCount; row < table.rowCount; row++) {
     cols.forEach(col => {
-      setCellCheckboxStateByAttribute(col, row, checked, table);
+      if (!isRowSelectionField(table, field) || !getRowSelectionProps(table, table.getCellRawRecord(col, row)).disabled) {
+        setCellCheckboxStateByAttribute(col, row, checked, table);
+      }
     });
   }
 }
@@ -537,6 +587,11 @@ function renderCheckboxStateUpdate(table: BaseTableAPI) {
 
 function updateHeaderCheckboxStateByField(field: FieldDef, table: BaseTableAPI) {
   const fieldKey = field as string | number;
+  if (isRowSelectionField(table, field)) {
+    const checked = table.stateManager.updateHeaderCheckedState(fieldKey, 0, 0);
+    updateVisibleHeaderCheckboxCellByField(field, checked, table);
+    return;
+  }
   let hasChecked = false;
   let hasUnchecked = false;
   let hasRecord = false;
@@ -642,6 +697,9 @@ function getRecordCheckboxState(
     return cachedState;
   }
 
+  if (isRowSelectionField(table, field)) {
+    return getRowSelectionProps(table, record).checked;
+  }
   const value = record?.[fieldKey] as CheckboxRecordValue | undefined;
   if (isObject(value) && isValid((value as { checked?: CheckboxStateValue }).checked)) {
     return (value as { checked?: CheckboxStateValue }).checked;
@@ -710,6 +768,9 @@ function initRecordCheckState(records: any[], state: StateManager) {
         isChecked = value.checked;
       } else if (typeof value === 'boolean') {
         isChecked = value;
+      }
+      if (isRowSelectionField(table, field)) {
+        isChecked = getRowSelectionProps(table, record).checked;
       }
       if (isChecked === undefined || isChecked === null) {
         const headerCheckFunc = state._headerCheckFuncs[field];

@@ -1,3 +1,4 @@
+import { isRowSelectionField, ROW_SELECTION_FIELD } from '../../core/row-selection';
 import type { SimpleHeaderLayoutMap } from '../../layout';
 import type {
   ColumnDefine,
@@ -717,7 +718,7 @@ export function getAdaptiveWidth(
   const minWidthColumnMap = new Map<number, number>();
   for (let col = startCol; col < endColPlus1; col++) {
     const width = update ? newWidths[col] ?? table.getColWidth(col) : table.getColWidth(col);
-    if (table.widthMode === 'adaptive' && table.internalProps._widthResizedColMap.has(col)) {
+    if ((col === 0 && isRowSelectionField(table, ROW_SELECTION_FIELD)) || (table.widthMode === 'adaptive' && table.internalProps._widthResizedColMap.has(col))) {
       totalDrawWidth -= width;
       continue;
     }

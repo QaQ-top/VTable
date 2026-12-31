@@ -13,11 +13,14 @@ import { DatePickerEditor } from './date-picker';
 import { RangePickerEditor } from './range-picker';
 import { CompositeEditor } from './composite';
 import { CustomEditor } from './custom';
+import { PopupSelectEditor } from './popup-select';
+import { TransferSelectEditor } from './transfer-select';
 
 export type { EditorOptions } from './base';
+export type { SelectionDialogProps } from './selection-dialog';
 
 function registerAll<Row extends WholeRow>(tableInstance: ListTable<Row>) {
-  const registrations = [NumberEditor, InputEditor, TextAreaEditor, DatePickerEditor, RangePickerEditor, SelectEditor, CascaderEditor, TreeSelectEditor, CompositeEditor].map(Editor => {
+  const registrations = [NumberEditor, InputEditor, TextAreaEditor, DatePickerEditor, RangePickerEditor, SelectEditor, CascaderEditor, TreeSelectEditor, CompositeEditor, PopupSelectEditor, TransferSelectEditor].map(Editor => {
     const name = `${Editor.Name}/${tableInstance.namespace}`;
     const editor = new Editor(tableInstance, { required: true });
     VTable.register.editor(name, editor);
@@ -30,4 +33,4 @@ function registerAll<Row extends WholeRow>(tableInstance: ListTable<Row>) {
   };
 }
 
-export { registerAll, Editor, InputEditor, TextAreaEditor, NumberEditor, SelectEditor, CascaderEditor, TreeSelectEditor, DatePickerEditor, RangePickerEditor, CompositeEditor, CustomEditor };
+export { registerAll, Editor, InputEditor, TextAreaEditor, NumberEditor, SelectEditor, CascaderEditor, TreeSelectEditor, DatePickerEditor, RangePickerEditor, CompositeEditor, CustomEditor, PopupSelectEditor, TransferSelectEditor };

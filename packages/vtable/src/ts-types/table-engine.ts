@@ -244,7 +244,23 @@ export interface IPagination {
   currentPage?: number;
 }
 export type HeaderValues = Map<any, any>;
+/** Optional leading row-selection color block. */
+export interface RowSelectionOptions {
+  width?: number;
+  color?: string;
+  backgroundColor?: string;
+  disabledColor?: string;
+  disabledSelectedColor?: string;
+  dragOrder?: boolean;
+  showSelectAll?: boolean;
+  getCheckboxProps?: (record: any) => { checked?: boolean; disabled?: boolean };
+}
+
 export interface ListTableConstructorOptions extends BaseTableConstructorOptions {
+  /** For non-transposed ListTable: false/null/undefined disable; true or a partial object enable.
+   * The header toggles eligible rows on the current page/filter.
+   */
+  rowSelection?: boolean | null | RowSelectionOptions;
   /**
    * 数据集合
    */

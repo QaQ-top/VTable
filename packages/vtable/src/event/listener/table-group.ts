@@ -1,3 +1,4 @@
+import { getRowSelectionOptions, getRowSelectionProps, isRowSelectionField } from '../../core/row-selection';
 import type { IEventTarget, FederatedPointerEvent, FederatedWheelEvent, Switch } from '@src/vrender';
 import { Gesture } from '@src/vrender';
 import type {
@@ -468,6 +469,12 @@ export function bindTableGroupListener(eventManager: EventManager) {
       return;
     }
 
+    const cell = eventArgsSet.eventArgs;
+    const rowSelectionDragStart = cell?.col === 0 && table.isSeriesNumberInBody(cell.col, cell.row) &&
+      getRowSelectionOptions(table)?.dragOrder && !getRowSelectionProps(table, table.getCellRawRecord(cell.col, cell.row)).disabled
+      ? { col: cell.col, row: cell.row, x: eventArgsSet.abstractPos.x, y: eventArgsSet.abstractPos.y, event: e.nativeEvent, ready: false }
+      : undefined;
+    eventManager.rowSelectionDragStart = rowSelectionDragStart;
     const isCompleteEdit = (table as ListTableAPI).editorManager?.completeEdit(e.nativeEvent);
     getPromiseValue<boolean>(isCompleteEdit, isCompleteEdit => {
       if (!table.options.customConfig?.selectCellWhenCellEditorNotExists && isCompleteEdit === false) {
@@ -481,7 +488,10 @@ export function bindTableGroupListener(eventManager: EventManager) {
         ? e.target
         : undefined;
       eventManager.downIcon = hitIcon;
-      if (!hitIcon || (hitIcon.attribute as IIconGraphicAttribute).interactive === false) {
+      if (rowSelectionDragStart) {
+        // A delayed editor validation must not re-arm a released pointer.
+        if (eventManager.rowSelectionDragStart === rowSelectionDragStart) rowSelectionDragStart.ready = true;
+      } else if (!hitIcon || (hitIcon.attribute as IIconGraphicAttribute).interactive === false) {
         // 处理列头checkbox状态改变
         if (eventManager.cellIsHeaderCheck(eventArgsSet)) {
           return;
@@ -1117,10 +1127,13 @@ export function bindTableGroupListener(eventManager: EventManager) {
         cellInfo.field as string | number,
         (e.detail as unknown as { checked: boolean }).checked
       );
-      if (table.internalProps.enableHeaderCheckboxCascade) {
+      if (table.internalProps.enableHeaderCheckboxCascade || isRowSelectionField(table, cellInfo.field)) {
         const cellType = table.getCellType(col, row);
         if (cellType === 'checkbox') {
           table.scenegraph.updateCheckboxCellState(col, row, (e.detail as unknown as { checked: boolean }).checked);
+          if (isRowSelectionField(table, cellInfo.field)) {
+            table.scenegraph.updateHeaderCheckboxCellState(col, row, table.stateManager.headerCheckedState[cellInfo.field as string | number]);
+          }
         }
       }
     } else {
@@ -1131,7 +1144,7 @@ export function bindTableGroupListener(eventManager: EventManager) {
         cellInfo.field as string | number,
         (e.detail as unknown as { checked: boolean }).checked
       );
-      if (table.internalProps.enableCheckboxCascade) {
+      if (table.internalProps.enableCheckboxCascade || isRowSelectionField(table, cellInfo.field)) {
         const cellType = table.getCellType(col, row); //获取
         if (cellType === 'checkbox') {
           const oldHeaderCheckedState = table.stateManager.headerCheckedState[cellInfo.field as string | number];

@@ -441,6 +441,7 @@ export function bindContainerDomListener(eventManager: EventManager) {
 
     table.eventManager.LastBodyPointerXY = null;
     // console.log('body pointerup', table.eventManager.isDown, table.eventManager.isDraging);
+    table.eventManager.rowSelectionDragStart = undefined;
     table.eventManager.isDown = false;
     table.eventManager.isDraging = false;
     table.eventManager.inertiaScroll.endInertia();
@@ -488,6 +489,12 @@ export function bindContainerDomListener(eventManager: EventManager) {
     //   console.log('eventManager.touchSetTimeout', eventManager.touchSetTimeout);
     //   eventManager.touchSetTimeout = undefined;
     // }
+    const pending = eventManager.rowSelectionDragStart;
+    if (pending?.ready && eventManager.isDraging && eventManager.isDown) {
+      eventManager.rowSelectionDragStart = undefined;
+      stateManager.startMoveCol(pending.col, pending.row, pending.x, pending.y, pending.event, 'row');
+      stateManager.updateInteractionState(InteractionState.grabing);
+    }
     const { x, y } = table._getMouseAbstractPoint(e);
     // if (stateManager.interactionState === InteractionState.scrolling) {
     //   return;

@@ -135,6 +135,7 @@ export class EventManager {
   LastBodyPointerXY: { x: number; y: number };
   isDown = false;
   isDraging = false;
+  rowSelectionDragStart?: { col: number; row: number; x: number; y: number; event: MouseEvent | PointerEvent | TouchEvent; ready: boolean };
   scrollYSpeed: number;
   scrollXSpeed: number;
   downIcon: IEventTarget; // 记录鼠标按下的sicon

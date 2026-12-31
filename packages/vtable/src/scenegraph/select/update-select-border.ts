@@ -10,6 +10,7 @@ export function updateAllSelectComponent(scene: Scenegraph) {
   // - customSelectedRangeComponents：自定义样式选区（独立于默认 selectionStyle）
   // - selectingRangeComponents：拖拽/框选过程中的临时选区
   // - selectedRangeComponents：最终选中态选区
+  scene.rowSelectionRangeComponents.forEach((selectComp, key) => updateComponent(selectComp, key, scene, false));
   scene.customSelectedRangeComponents.forEach((selectComp: { rect: IRect; role: CellSubLocation }, key: string) => {
     updateComponent(selectComp, key, scene);
   });
@@ -29,7 +30,8 @@ export function updateAllSelectComponent(scene: Scenegraph) {
 function updateComponent(
   selectComp: { rect: IRect; fillhandle?: IRect; role: CellSubLocation },
   key: string,
-  scene: Scenegraph
+  scene: Scenegraph,
+  emitEvent = true
 ) {
   const table = scene.table;
   // key: `${startCol}-${startRow}-${endCol}-${endRow}-${selectId}`
@@ -121,7 +123,7 @@ function updateComponent(
     visible: true
   });
 
-  if (table.hasListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_SELECT_BORDER_HEIGHT)) {
+  if (emitEvent && table.hasListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_SELECT_BORDER_HEIGHT)) {
     table.fireListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_SELECT_BORDER_HEIGHT, {
       startRow: computeRectCellRangeStartRow,
       endRow: computeRectCellRangeEndRow,

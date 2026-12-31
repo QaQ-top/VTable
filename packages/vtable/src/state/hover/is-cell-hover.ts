@@ -1,3 +1,4 @@
+import { getRowSelectionOptions } from '../../core/row-selection';
 import type { StateManager } from '../state';
 import type { Group } from '../../scenegraph/graphic/group';
 import { getProp } from '../../scenegraph/utils/get-prop';
@@ -59,6 +60,9 @@ export function getCellHoverColor(cellGroup: Group, table: BaseTableAPI): string
 export function isCellHover(state: StateManager, col: number, row: number, cellGroup: Group): string | undefined {
   const { highlightScope, disableHeader, cellPos } = state.hover;
   const table = state.table;
+
+  // The selection indicator is a state color, not an ordinary hover background.
+  if (col === 0 && getRowSelectionOptions(table)) return undefined;
 
   const isHeader = table.isHeader(col, row);
   if (isHeader && disableHeader) {

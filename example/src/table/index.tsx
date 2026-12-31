@@ -158,6 +158,12 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
     const current = applied.current;
     if (!current) return;
     const options = current.table.correctOptions;
+    if (!isEqual(options.rowSelection, props.rowSelection)) {
+      const next = { ...options, rowSelection: props.rowSelection, columns, editStyle: props.editStyle, iconfont: props.iconfont, mosaic: resolveMosaic(props.mosaic), records: current.table.records };
+      current.table.updateOption(next);
+      current.columns = columns;
+      return;
+    }
     if (current.columns !== columns || options.iconfont !== props.iconfont || !isEqual(options.editStyle, props.editStyle)) {
       options.mosaic = resolveMosaic(props.mosaic);
       options.editStyle = props.editStyle;
@@ -165,7 +171,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
       current.table.updateColumns(columns);
       current.columns = columns;
     }
-  }, [columns, props.editStyle, props.iconfont]);
+  }, [columns, props.editStyle, props.iconfont, props.rowSelection]);
 
   useEffect(() => {
     const current = applied.current;

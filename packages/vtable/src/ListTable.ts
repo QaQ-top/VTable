@@ -1,3 +1,4 @@
+import { getRowSelectionProps, isRowSelectionField, ROW_SELECTION_FIELD } from './core/row-selection';
 import type {
   AggregationType,
   CellAddress,
@@ -128,6 +129,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
    */
   declare options: ListTableConstructorOptions;
   showHeader = true;
+  private rowSelectionViewState?: WeakMap<object, boolean | 'indeterminate'>;
   listTreeStickCellPlugin?: ListTreeStickCellPlugin;
 
   // eslint-disable-next-line default-param-last
@@ -900,8 +902,41 @@ export class ListTable extends BaseTable implements ListTableAPI {
    * 更新页码
    * @param pagination 修改页码
    */
+  private captureRowSelection() {
+    // Filtering and pagination can change visible indexes; preserve row membership by record identity.
+    const rowSelectionStates = isRowSelectionField(this, ROW_SELECTION_FIELD)
+      ? (this.rowSelectionViewState ??= new WeakMap())
+      : undefined;
+    if (rowSelectionStates) {
+      for (let row = this.columnHeaderLevelCount; row < this.rowCount; row++) {
+        const record = this.getCellRawRecord(0, row);
+        if (record && typeof record === 'object') {
+          const checked = this.getCellCheckboxState(0, row);
+          if (checked !== undefined) {
+            rowSelectionStates.set(record, checked);
+          }
+        }
+      }
+    }
+  }
+
+  private restoreRowSelection() {
+    const rowSelectionStates = isRowSelectionField(this, ROW_SELECTION_FIELD) ? this.rowSelectionViewState : undefined;
+    if (rowSelectionStates) {
+      for (let row = this.columnHeaderLevelCount; row < this.rowCount; row++) {
+        const record = this.getCellRawRecord(0, row);
+        const checked = record && typeof record === 'object' ? rowSelectionStates.get(record) : undefined;
+        if (checked !== undefined) {
+          this.stateManager.setCheckedState(0, row, ROW_SELECTION_FIELD, checked);
+        }
+      }
+      this.stateManager.updateHeaderCheckedState(ROW_SELECTION_FIELD, 0, 0);
+    }
+  }
+
   updatePagination(pagination: IPagination): void {
     if (this.pagination) {
+      this.captureRowSelection();
       typeof pagination.currentPage === 'number' &&
         pagination.currentPage >= 0 &&
         (this.pagination.currentPage = pagination.currentPage);
@@ -915,6 +950,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
       this.dataSource.updatePagination(this.pagination);
       this.refreshRowColCount();
       this.stateManager.initCheckedState(this.records);
+      this.restoreRowSelection();
       // 生成单元格场景树
       this.scenegraph.createSceneGraph();
       this.renderAsync();
@@ -1506,6 +1542,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
       onFilterRecordsEnd?: (records: any[]) => any[];
     } = { clearRowHeightCache: true }
   ) {
+    this.captureRowSelection();
     this.scenegraph.clearCells();
     // 配合 syncRecordOperationsToSourceRecords：筛选态新增的“草稿行”会被临时强制保留在筛选视图中；
     // 当用户主动 updateFilterRules 时清空，保证本次筛选结果严格由 filterRules 决定。
@@ -1520,6 +1557,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
     }
     this.refreshRowColCount();
     this.stateManager.initCheckedState(this.records);
+    this.restoreRowSelection();
     this.scenegraph.createSceneGraph(!!!options?.clearRowHeightCache);
     this.internalProps.emptyTip?.resetVisible();
     this.resize();
@@ -1597,9 +1635,34 @@ export class ListTable extends BaseTable implements ListTableAPI {
     checked: boolean | 'indeterminate'
   ) {
     setCheckboxStateByRecordIndex(recordIndex, field, checked, this);
+    if (isRowSelectionField(this, field)) {
+      const path = Array.isArray(recordIndex) ? recordIndex : [recordIndex];
+      let records = this.records;
+      let record: any;
+      for (const index of path) {
+        record = records?.[index];
+        records = record?.children;
+      }
+      if (record && typeof record === 'object' && !getRowSelectionProps(this, record).disabled) {
+        (this.rowSelectionViewState ??= new WeakMap()).set(record, checked);
+      }
+    }
   }
   clearCheckboxState(field: FieldDef) {
     clearCheckboxState(field, this);
+    if (isRowSelectionField(this, field)) {
+      const states = (this.rowSelectionViewState ??= new WeakMap());
+      const clear = (records: any[]) => {
+        for (const record of records) {
+          if (record && typeof record === 'object') {
+            if (!getRowSelectionProps(this, record).disabled) states.set(record, false);
+            if (Array.isArray(record.children)) clear(record.children);
+          }
+        }
+      };
+      const rawRecords = (this.dataSource.dataSourceObj as any)?.records;
+      clear(Array.isArray(rawRecords) ? rawRecords : this.records);
+    }
   }
   clearAllCheckboxState(field: FieldDef) {
     this.clearCheckboxState(field);
@@ -1625,6 +1688,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
    * @param option 附近参数，其中的sortState为排序状态，如果设置null 将清除目前的排序状态
    */
   setRecords(records: Array<any>, option?: { sortState?: SortState | SortState[] | null }): void {
+    this.rowSelectionViewState = undefined;
     this.stateManager.endResizeIfResizing();
     clearChartRenderQueue();
     // 释放事件 及 对象

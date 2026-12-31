@@ -118,6 +118,7 @@ import type {
 } from '../ts-types/base-table';
 import { FocusInput } from './FouseInput';
 import { defaultPixelRatio } from '../tools/pixel-ratio';
+import { getRowSelectionOptions, resolveRowSelection } from './row-selection';
 import type { CreateLegend } from '../components/legend/create-legend';
 import type { DataSet } from '@visactor/vdataset';
 import { Title } from '../components/title/title';
@@ -311,7 +312,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
       heightAdaptiveMode = 'only-body',
       keyboardOptions,
       eventOptions,
-      rowSeriesNumber,
+      rowSeriesNumber: configuredRowSeriesNumber,
       enableCheckboxCascade,
       enableHeaderCheckboxCascade,
       // columnSeriesNumber,
@@ -455,6 +456,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
 
     internalProps.keyboardOptions = keyboardOptions;
     internalProps.eventOptions = eventOptions;
+    const rowSeriesNumber = resolveRowSelection((options as ListTableConstructorOptions).transpose ? undefined : (options as ListTableConstructorOptions).rowSelection, configuredRowSeriesNumber);
     internalProps.rowSeriesNumber = rowSeriesNumber;
     internalProps.enableCheckboxCascade = enableCheckboxCascade ?? rowSeriesNumber?.enableTreeCheckbox ?? true;
     internalProps.enableHeaderCheckboxCascade = enableCheckboxCascade || (enableHeaderCheckboxCascade ?? true);
@@ -2815,7 +2817,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
       defaultHeaderColWidth,
       keyboardOptions,
       eventOptions,
-      rowSeriesNumber,
+      rowSeriesNumber: configuredRowSeriesNumber,
       enableCheckboxCascade,
       enableHeaderCheckboxCascade,
       // columnSeriesNumber,
@@ -2918,6 +2920,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
     internalProps.defaultHeaderColWidth = defaultHeaderColWidth ?? defaultColWidth;
     internalProps.keyboardOptions = keyboardOptions;
     internalProps.eventOptions = eventOptions;
+    const rowSeriesNumber = resolveRowSelection((options as ListTableConstructorOptions).transpose ? undefined : (options as ListTableConstructorOptions).rowSelection, configuredRowSeriesNumber);
     internalProps.rowSeriesNumber = rowSeriesNumber;
     internalProps.enableCheckboxCascade = enableCheckboxCascade ?? rowSeriesNumber?.enableTreeCheckbox ?? true;
     internalProps.enableHeaderCheckboxCascade = enableCheckboxCascade || (enableHeaderCheckboxCascade ?? true);
@@ -4405,7 +4408,7 @@ export abstract class BaseTable extends EventTarget implements BaseTableAPI {
       if (!(this.internalProps as ListTableProtected).groupBy || !this.getCellRawRecord(col, row)?.vtableMerge) {
         const dragOrder = (this.internalProps.layoutMap as SimpleHeaderLayoutMap).getSeriesNumberBody(col, row)?.define
           ?.dragOrder;
-        if (dragOrder) {
+        if (dragOrder && !getRowSelectionOptions(this)) {
           icons = this.internalProps.rowSeriesNumberHelper.getIcons(col, row);
         }
       }

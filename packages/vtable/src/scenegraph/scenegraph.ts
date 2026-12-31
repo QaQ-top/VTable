@@ -1,3 +1,5 @@
+import { isRowSelectionField } from '../core/row-selection';
+import { updateRowSelectionHighlight } from './select/row-selection-highlight';
 import {
   createRect,
   type CheckBox,
@@ -144,6 +146,8 @@ export class Scenegraph {
   /** 当前正在选择区域对应的选框组件 为什么是map 以为可能一个选中区域会被拆分为多个rect组件 三块表头和body都分别对应不同组件*/
   selectingRangeComponents: Map<string, { rect: IRect; fillhandle?: IRect; role: CellSubLocation }>;
   customSelectedRangeComponents: Map<string, { rect: IRect; role: CellSubLocation }>;
+  rowSelectionRangeComponents: Map<string, { rect: IRect; role: CellSubLocation }> = new Map();
+  rowSelectionRangeSignature = '';
   lastSelectId: string;
   component: TableComponent;
   stage: IStage;
@@ -368,6 +372,8 @@ export class Scenegraph {
     delete this.rightBottomCornerGroup.border;
     this.leftBottomCornerGroup.clear();
     delete this.leftBottomCornerGroup.border;
+    this.rowSelectionRangeComponents.clear();
+    this.rowSelectionRangeSignature = '';
     this.bodySelectGroup?.clear();
     this.rowHeaderSelectGroup?.clear();
     this.bottomFrozenSelectGroup?.clear();
@@ -772,7 +778,9 @@ export class Scenegraph {
     this.stage.renderNextFrame();
   }
   resetAllSelectComponent() {
+    updateRowSelectionHighlight(this);
     if (
+      this.rowSelectionRangeComponents.size > 0 ||
       this.table.stateManager.select?.ranges?.length > 0 ||
       this.table.stateManager.select?.customSelectRanges?.length > 0
     ) {
@@ -1053,6 +1061,9 @@ export class Scenegraph {
           ?.getChildren()
           .forEach((node: INode) => {
             if (node.name === 'checkbox') {
+              if (isRowSelectionField(this.table, this.table.getHeaderField(col, row)) && (node as CheckBox).attribute.disabled) {
+                return;
+              }
               if (checked === 'indeterminate') {
                 (node as CheckBox).setAttribute('indeterminate', true);
                 (node as CheckBox).setAttribute('checked', undefined);
@@ -1090,6 +1101,9 @@ export class Scenegraph {
       columnGroup?.children?.forEach((cellNode: INode) => {
         cellNode.getChildren().find(node => {
           if (node.name === 'checkbox') {
+              if (isRowSelectionField(this.table, this.table.getHeaderField(col, row)) && (node as CheckBox).attribute.disabled) {
+                return;
+              }
             if (checked === 'indeterminate') {
               (node as CheckBox).setAttribute('indeterminate', true);
               (node as CheckBox).setAttribute('checked', undefined);

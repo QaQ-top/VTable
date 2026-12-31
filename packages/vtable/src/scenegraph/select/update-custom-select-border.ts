@@ -10,7 +10,8 @@ import type { CustomSelectionStyle } from '../../ts-types';
 export function updateCustomSelectBorder(
   scene: Scenegraph,
   selectRange: CellRange & { skipBodyMerge?: boolean },
-  style: CustomSelectionStyle
+  style: CustomSelectionStyle,
+  components = scene.customSelectedRangeComponents
 ) {
   // 自定义选区（CustomSelectionStyle）与默认选区的拆分方式一致：
   // 仍然需要按 corner/headers/body/rightFrozen/bottomFrozen 等区域拆分绘制，
@@ -52,7 +53,8 @@ export function updateCustomSelectBorder(
       'cornerHeader',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needRightTopCornerHeader) {
@@ -68,7 +70,8 @@ export function updateCustomSelectBorder(
       'rightTopCorner',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
 
@@ -85,7 +88,8 @@ export function updateCustomSelectBorder(
       'leftBottomCorner',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needRightBottomCornerHeader) {
@@ -101,7 +105,8 @@ export function updateCustomSelectBorder(
       'rightBottomCorner',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needColumnHeader) {
@@ -118,7 +123,8 @@ export function updateCustomSelectBorder(
       'columnHeader',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needBottomColumnHeader) {
@@ -135,7 +141,8 @@ export function updateCustomSelectBorder(
       'bottomFrozen',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needRowHeader) {
@@ -152,7 +159,8 @@ export function updateCustomSelectBorder(
       'rowHeader',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needRightRowHeader) {
@@ -169,7 +177,8 @@ export function updateCustomSelectBorder(
       'rightFrozen',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
   if (needBody) {
@@ -187,7 +196,8 @@ export function updateCustomSelectBorder(
       'body',
       `${startCol}${startRow}${endCol}${endRow}`,
       strokeArray,
-      style
+      style,
+      components
     );
   }
 }
@@ -201,7 +211,8 @@ function createCustomCellSelectBorder(
   selectRangeType: CellSubLocation,
   selectId: string, //整体区域${endRow}-${startCol}${startRow}${endCol}${endRow}作为其编号
   strokes: boolean[],
-  style: CustomSelectionStyle
+  style: CustomSelectionStyle,
+  components: Scenegraph['customSelectedRangeComponents']
 ) {
   // 自定义选区只负责绘制 rect（不包含 fill handle），其 key 与默认选区保持一致，便于统一更新/删除。
   const startCol = Math.min(start_Col, end_Col);
@@ -214,6 +225,7 @@ function createCustomCellSelectBorder(
   const firstCellBound = scene.highPerformanceGetCell(startCol, startRow).globalAABBBounds;
   const rect = createRect({
     pickable: false,
+    zIndex: components === scene.rowSelectionRangeComponents ? -1 : 0,
     fill: style.cellBgColor ?? false,
     lineWidth: style.cellBorderLineWidth ?? 0,
     lineDash: style.cellBorderLineDash ?? [],
@@ -238,7 +250,7 @@ function createCustomCellSelectBorder(
       scene.table
     )
   });
-  scene.customSelectedRangeComponents.set(`${startCol}-${startRow}-${endCol}-${endRow}-${selectId}`, {
+  components.set(`${startCol}-${startRow}-${endCol}-${endRow}-${selectId}`, {
     rect,
     role: selectRangeType
   });

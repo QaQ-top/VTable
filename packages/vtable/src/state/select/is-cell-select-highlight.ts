@@ -1,3 +1,4 @@
+import { getRowSelectionOptions } from '../../core/row-selection';
 import type { StateManager } from '../state';
 import type { Group } from '../../scenegraph/graphic/group';
 import { getProp } from '../../scenegraph/utils/get-prop';
@@ -171,6 +172,7 @@ export function isCellSelected(state: StateManager, col: number, row: number, ce
  * 不是表头的话去判断column.disableSelect。
  */
 export function isCellDisableSelect(table: BaseTableAPI, col: number, row: number) {
+  if (col === 0 && getRowSelectionOptions(table)) return true;
   const globalDisableSelect = table.options.select?.disableSelect;
   const cellDisable =
     typeof globalDisableSelect === 'function' ? globalDisableSelect(col, row, table) : globalDisableSelect;
