@@ -27,8 +27,9 @@ export class ProgressBarStyle extends Style {
   private _barNegativeColor: ColorPropertyDefine;
   private _barAxisColor: ColorPropertyDefine;
   private _barHeight: number | string;
+  private _barCornerRadius: number | number[];
   private _barBottom: number | string;
-  private _barPadding: (number | string)[];
+  private _barPadding: (number | string)[] | 'auto';
   private _showBarMark: boolean;
   private _barMarkPositiveColor: ColorPropertyDefine;
   private _barMarkNegativeColor: ColorPropertyDefine;
@@ -50,6 +51,7 @@ export class ProgressBarStyle extends Style {
     this._barBgColor = style.barBgColor;
     this._barHeight = style.barHeight ?? 3;
     this._barHeight = style.barHeight ?? 3;
+    this._barCornerRadius = style.barCornerRadius ?? 0;
     this._barBottom = style.barBottom ?? 0;
     this._barPadding = style.barPadding ?? [0, 0, 0, 0];
     this._showBarMark = style.showBarMark ?? false;
@@ -88,6 +90,12 @@ export class ProgressBarStyle extends Style {
     this._barHeight = barHeight;
     //this.doChangeStyle();
   }
+  get barCornerRadius(): number | number[] {
+    return this._barCornerRadius;
+  }
+  set barCornerRadius(value: number | number[]) {
+    this._barCornerRadius = value;
+  }
   get barBottom(): number | string {
     return this._barBottom;
   }
@@ -116,10 +124,10 @@ export class ProgressBarStyle extends Style {
     this._barAxisColor = barAxisColor;
     //this.doChangeStyle();
   }
-  get barPadding(): (number | string)[] {
+  get barPadding(): (number | string)[] | 'auto' {
     return this._barPadding;
   }
-  set barPadding(barPadding: (number | string)[]) {
+  set barPadding(barPadding: (number | string)[] | 'auto') {
     this._barPadding = barPadding;
     //this.doChangeStyle();
   }

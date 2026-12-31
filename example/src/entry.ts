@@ -6,3 +6,5 @@ export * as VTableEditors from '@visactor/vtable-editors';
 export * as VTablePlugins from '@visactor/vtable-plugins';
 
 export { RightClickMenuKey, EditorSymbol, Placement } from './const';
+export { Image, Thumbnail, Badge, Tag, HighlightText, StatusDot } from './component';
+export type { ImageProps, BadgeProps, TagProps, HighlightTextProps, StatusDotProps } from './component';

@@ -27,20 +27,29 @@ interface EditStyleValue {
 interface EditStyleOptions {
   cellInfo: TYPES.CustomRenderFunctionArg;
   graphicSize?: number;
+  fitContent?: boolean;
+  align?: 'left' | 'center' | 'right';
   renderValue: (args: EditStyleValue) => IGraphic;
 }
 
-export function createEditStyleGraphic({ cellInfo, graphicSize, renderValue }: EditStyleOptions): IGroup {
+export function createEditStyleGraphic({
+  cellInfo,
+  graphicSize,
+  fitContent,
+  align,
+  renderValue
+}: EditStyleOptions): IGroup {
   const { col, row, table, rect, editStyleInfo } = cellInfo;
   const style = table._getCellStyle(col, row);
   const [top, right, bottom, left] = toBoxArray<number>(getProp('padding', style, col, row, table) ?? 0);
   const width = rect?.width ?? 0;
   const height = rect?.height ?? 0;
   const fontSize = graphicSize ?? getProp('fontSize', style, col, row, table) ?? 14;
-  const lineHeight = graphicSize ?? calculateLineHeight(getProp('lineHeight', style, col, row, table), fontSize) ?? fontSize;
+  const lineHeight =
+    graphicSize ?? calculateLineHeight(getProp('lineHeight', style, col, row, table), fontSize) ?? fontSize;
   const measuring = !!cellInfo.forComputation;
   const group = graphicCreator.group({ width, height });
-  const maxLineWidth = Math.max(0, width - left - right);
+  const maxLineWidth = measuring && fitContent ? Number.MAX_SAFE_INTEGER : Math.max(0, width - left - right);
 
   const createValue = (value: TYPES.FieldData, interactive: boolean) => {
     const graphic = renderValue({
@@ -51,16 +60,38 @@ export function createEditStyleGraphic({ cellInfo, graphicSize, renderValue }: E
       maxLineWidth,
       lineHeight
     });
-    graphic.setAttribute('x', left);
+    const size = Math.max(
+      0,
+      graphic.AABBBounds.width(),
+      graphic.type === 'group' ? ((graphic as IGroup).attribute.width ?? 0) : 0
+    );
+    const alignment = align ?? getProp('textAlign', style, col, row, table);
+    graphic.setAttribute(
+      'x',
+      fitContent && !measuring
+        ? alignment === 'center'
+          ? left + Math.max(0, maxLineWidth - size) / 2
+          : alignment === 'right' || alignment === 'end'
+            ? left + Math.max(0, maxLineWidth - size)
+            : left
+        : left
+    );
     return graphic;
   };
 
   const layout = (first: IGraphic, second?: IGraphic) => {
-    const getHeight = (graphic: IGraphic) => Math.max(
-      lineHeight, graphic.type === 'group' ? (graphic as IGroup).attribute.height ?? 0 : 0, graphic.AABBBounds.height()
-    );
+    const getHeight = (graphic: IGraphic) =>
+      Math.max(
+        lineHeight,
+        graphic.type === 'group' ? ((graphic as IGroup).attribute.height ?? 0) : 0,
+        graphic.AABBBounds.height()
+      );
     const contentHeight = getHeight(first) + (second ? getHeight(second) + getEditStyleContentHeight(0, 2) : 0);
-    if (measuring) group.setAttribute('height', contentHeight + top + bottom);
+    if (measuring) {
+      group.setAttribute('height', contentHeight + top + bottom);
+      if (fitContent)
+        group.setAttribute('width', left + right + Math.max(first.AABBBounds.width(), second?.AABBBounds.width() ?? 0));
+    }
     layoutEditStyleGraphics(measuring ? contentHeight : Math.max(0, height - top - bottom), first, second, lineHeight);
     first.setAttribute('y', (first.attribute.y ?? 0) + top);
     if (second) second.setAttribute('y', (second.attribute.y ?? 0) + top);
@@ -79,7 +110,12 @@ export function createEditStyleGraphic({ cellInfo, graphicSize, renderValue }: E
   layout(first, second);
   const struckGraphic = second ?? (editStyleInfo.isDeletion ? first : undefined);
   if (struckGraphic && !measuring) {
-    updateEditStyleStrikethrough(group, struckGraphic, editStyleInfo.decorationColor, graphicSize);
+    updateEditStyleStrikethrough(
+      group,
+      struckGraphic,
+      editStyleInfo.decorationColor,
+      fitContent ? undefined : graphicSize
+    );
   }
   return group;
 }

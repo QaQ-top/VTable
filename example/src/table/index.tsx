@@ -76,7 +76,13 @@ export function generateColumns<Row extends WholeRow>({
       return { rootContainer: null, renderDefault: true };
     } : undefined;
     const style: Required<Column>['style'] = styleArg => {
-      return Object.assign({}, cellStyles, VTableFeatureUtils.getSuspectedFnValue(i.style, styleArg));
+      const resolved = Object.assign({}, cellStyles, VTableFeatureUtils.getSuspectedFnValue(i.style, styleArg)) as VTable.TYPES.ProgressBarStyleOption;
+      if (item.cellType === 'progressbar' && resolved.barPadding == null && resolved.barBottom == null) {
+        resolved.barPadding = 'auto';
+        resolved.barHeight ??= 7;
+        resolved.textAlign ??= 'right';
+      }
+      return resolved;
     };
     // 处理 editor
     let editor = item.editor;

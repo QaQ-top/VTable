@@ -7,11 +7,15 @@ import { OnChainVTableProps } from '../types';
 import { generateCacheFn } from '@/utils';
 import Styles from './index.module.less';
 import React from 'react';
+import { Popover } from 'antd';
+import { getRenderHint } from '@/component/render-utils';
+import type { RenderHint } from '@/component/render-utils';
 import { VTableTooltip } from '@/component';
 import { VTableTooltipOptions, WholeRow } from './types';
 
 // 跨 OnChainVTable 实例共享同一个 tooltip div；customTooltip 任何时刻只会被一个实例持有，
 // show 时记下清空函数，closeCustomTooltip 调用它把 React 内容清掉
+let activeTable: ListTable<any> | undefined;
 let activeClearTooltip: ((target: HTMLElement) => void) | null = null;
 
 const getGlobalToolTip = generateCacheFn(() => {
@@ -25,13 +29,16 @@ function showCustomTooltip<Row extends WholeRow>({
   tooltip,
   content,
   mousemoveInfo: { col, row },
+  image
 }: {
   tableInstance: ListTable<Row>;
   tooltip: VTableTooltipOptions;
   content: React.ReactNode;
   mousemoveInfo: TableEventHandlersEventArgumentMap['mousemove_cell'];
+  image?: Extract<RenderHint, { kind: 'image' }>;
 }) {
   const rect = tableInstance.getVisibleCellRangeRelativeRect({ col, row });
+  if (!rect || rect.width <= 0 || rect.height <= 0) return;
   const { customTooltip } = getGlobalToolTip();
   const element = tableInstance.internalProps.element;
   if (customTooltip.parentElement !== element) {
@@ -47,18 +54,37 @@ function showCustomTooltip<Row extends WholeRow>({
   `;
   tableInstance.setPortalContent?.(
     customTooltip,
-    React.createElement(VTableTooltip, { placement, minWidth: rect.width, options: tooltip }, content),
+    image
+      ? React.createElement(
+          Popover,
+          {
+            open: true,
+            placement: 'right',
+            arrow: false,
+            content: React.createElement('img', {
+              src: image.src,
+              alt: image.alt,
+              style: {
+                width: image.width, height: image.height, objectFit: 'contain', display: 'block',
+                boxSizing: 'border-box', border: image.borderColor ? '1px solid ' + image.borderColor : undefined
+              }
+            })
+          },
+          React.createElement('div', { style: { width: '100%', height: '100%', visibility: 'hidden' } })
+        )
+      : React.createElement(VTableTooltip, { placement, minWidth: rect.width, options: tooltip }, content)
   );
+  activeTable = tableInstance;
   activeClearTooltip = target => tableInstance.setPortalContent?.(target, null);
 }
 
-export function closeCustomTooltip() {
+export function closeCustomTooltip(table?: ListTable<any>) {
+  if (!activeTable || (table && activeTable !== table)) return;
   const { customTooltip } = getGlobalToolTip();
-  if (!customTooltip.isConnected) {
-    return;
-  }
+
   activeClearTooltip?.(customTooltip);
   activeClearTooltip = null;
+  activeTable = undefined;
 }
 
 function getHoveredText({ target, x, y }: TableEventHandlersEventArgumentMap['mousemove_cell']): IText | undefined {
@@ -80,38 +106,64 @@ function getHoveredText({ target, x, y }: TableEventHandlersEventArgumentMap['mo
 
 export function generateTooltip<Row extends WholeRow>(
   tableInstance: ListTable<Row>,
-  tooltip?: OnChainVTableProps<Row>['tooltip'],
+  tooltip?: OnChainVTableProps<Row>['tooltip']
 ) {
-  if (!tooltip) {
-    return () => {};
-  }
-  let current: IText | undefined;
+  let current: IGraphic | undefined;
   const close = () => {
-    closeCustomTooltip();
+    closeCustomTooltip(tableInstance);
     current = undefined;
   };
   const getContent = ({ value, col, row }: { value: any; col: number; row: number }) => {
-    if (tooltip.template) {
+    if (tooltip?.template) {
       return tooltip.template(Object.assign({ targetText: value }, tableInstance.getCellInfo(col, row)));
     }
-    if (tooltip.format) {
+    if (tooltip?.format) {
       return tooltip.format(Object.assign({ targetText: value }, tableInstance.getCellInfo(col, row)));
     }
     return String(value);
   };
   const eventIds = [
-    tableInstance.on('mousemove_cell', (args) => {
+    tableInstance.on('mousemove_cell', args => {
+      let target = args.target as unknown as IGraphic | undefined;
+      const cell = target && getTargetCell(target);
+      let hint = getRenderHint(target);
+      while (!hint && target && target !== cell) {
+        target = target.parent as IGraphic | undefined;
+        hint = getRenderHint(target);
+      }
+      if (
+        hint &&
+        args.row >= 1 &&
+        !tableInstance.isMosaicProtectedCell(args.col, args.row) &&
+        (hint.kind === 'image' || tooltip)
+      ) {
+        if (target !== current || activeTable !== tableInstance) {
+          current = target;
+          showCustomTooltip({
+            tableInstance,
+            tooltip: tooltip ?? {},
+            mousemoveInfo: args,
+            content: hint.kind === 'text' ? getContent({ value: hint.text, col: args.col, row: args.row }) : null,
+            image: hint.kind === 'image' ? hint : undefined
+          });
+        }
+        return;
+      }
+      if (tableInstance.isMosaicProtectedCell(args.col, args.row)) {
+        close();
+        return;
+      }
       const textTarget = getHoveredText(args);
       const { col, row } = args;
-      if (row >= 1 && textTarget?.cliped) {
-        if (textTarget !== current) {
+      if (tooltip && row >= 1 && textTarget?.cliped) {
+        if (textTarget !== current || activeTable !== tableInstance) {
           current = textTarget;
           const value = textTarget.attribute.text ?? tableInstance.getCellValue(col, row);
           const content = getContent({ value, col, row });
           if (content) {
             showCustomTooltip({ tableInstance, tooltip, mousemoveInfo: args, content });
           } else {
-            closeCustomTooltip();
+            closeCustomTooltip(tableInstance);
           }
         }
       } else if (current) {
@@ -120,9 +172,14 @@ export function generateTooltip<Row extends WholeRow>(
     }),
     tableInstance.on('mouseleave_cell', close),
     tableInstance.on('click_cell', close),
+    tableInstance.on('scroll', close),
+    tableInstance.on('resize_column', close),
+    tableInstance.on('keydown', close),
+    tableInstance.on('change_cell_value', close)
   ];
 
   return () => {
+    close();
     eventIds.forEach(tableInstance.off.bind(tableInstance));
   };
 }

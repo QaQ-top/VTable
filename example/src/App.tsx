@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import SheetBugDemo from './SheetBugDemo';
 import ListTableDemo from './ListTableDemo';
 import EditorDemo, { RowSelectionDemo } from './EditorDemo';
+import RendererDemo from './RendererDemo';
 import './App.css';
 
 /**
@@ -14,7 +15,7 @@ import './App.css';
  * 每个 demo 是独立的 React 组件，挂载在不同的 DOM 容器里，避免实例冲突。
  */
 
-type TabKey = 'sheet-bug' | 'list-table' | 'editors' | 'row-selection';
+type TabKey = 'sheet-bug' | 'list-table' | 'editors' | 'row-selection' | 'renderers';
 
 interface TabInfo {
   key: TabKey;
@@ -23,6 +24,7 @@ interface TabInfo {
 }
 
 const TABS: TabInfo[] = [
+  { key: 'renderers', label: '完整渲染组件示例', desc: 'PLM 14 类渲染能力与 VTable Canvas 组件' },
   { key: 'row-selection', label: '行选择色块示例', desc: '行选择色块、整行高亮及人员弹窗与穿梭框' },
   { key: 'editors', label: '完整编辑器示例', desc: '真实 VTable 编辑器、最新值、马赛克及按行配置' },
   {
@@ -38,7 +40,7 @@ const TABS: TabInfo[] = [
 ];
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabKey>(() => (() => { const demo = new URLSearchParams(location.search).get('demo'); return demo === 'editors' || demo === 'row-selection' ? demo : 'list-table'; })());
+  const [activeTab, setActiveTab] = useState<TabKey>(() => (() => { const demo = new URLSearchParams(location.search).get('demo'); return demo === 'editors' || demo === 'row-selection' || demo === 'renderers' ? demo : 'list-table'; })());
   const activeTabInfo = TABS.find(t => t.key === activeTab)!;
 
   return (
@@ -63,6 +65,7 @@ const App: React.FC = () => {
         {activeTab === 'sheet-bug' && <SheetBugDemo />}
         {activeTab === 'list-table' && <ListTableDemo />}
         {activeTab === 'editors' && <EditorDemo />}
+        {activeTab === 'renderers' && <RendererDemo />}
         {activeTab === 'row-selection' && <RowSelectionDemo />}
       </main>
     </div>

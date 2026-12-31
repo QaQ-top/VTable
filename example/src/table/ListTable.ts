@@ -4,10 +4,15 @@ import {
   TableEventHandlersEventArgumentMap,
   TableEventHandlersReturnMap,
 } from '@visactor/vtable/es/ts-types';
-import { CustomEvent, CustomEventName, MosaicOptions, OnChainVTableProps } from './types';
+import { CustomEvent, CustomEventName, MosaicOptions, OnChainVTableProps, VTableColumn } from './types';
 import { matchesMosaicValue, resolveMosaic } from './feature/mosaic';
 import type { CustomEditor, SelectEditor } from './editor';
 import { ImplicitVerifyTip } from './editor/implicit-verify-tip';
+import { closeCustomTooltip } from './feature/tooltip';
+import { getCopyImageSource, getGraphicCopyText } from '../component/render-utils';
+import type { IGraphic, IGroup } from '@visactor/vtable/es/vrender';
+import { decodeReactDom } from '@visactor/vtable/es/scenegraph/component/custom';
+import { getCellLatestInfo } from '@visactor/vtable/es/scenegraph/utils/edit-style';
 import { WholeRow } from './feature/types';
 import type { ReactNode } from 'react';
 import type { IEditor } from '@visactor/vtable-editors';
@@ -125,34 +130,96 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     return !this.isMosaicProtectedCell(col, row) && super.isHasEditorDefine(col, row);
   }
 
-  override getCopyValue(getCellValueFunction?: (col: number, row: number) => string | number): string | null {
+  private getGraphicCopyValue(col: number, row: number, read: (graphic: IGraphic) => string | undefined): string | undefined {
+    // Copy metadata belongs to the current authorized value, not historical or masked graphics.
+    if (this.isMosaicProtectedCell(col, row) || this.getCellLocation(col, row) !== 'body') return undefined;
+    const visit = (graphic?: IGraphic): string | undefined => {
+      if (!graphic || graphic.attribute.visible === false) return undefined;
+      const src = read(graphic);
+      if (src && graphic.attribute.pickable !== false) return src;
+      if (graphic.type === 'group' && (graphic as IGroup).attribute.childrenPickable !== false) {
+        for (const child of (graphic as IGroup).getChildren()) {
+          const result = visit(child as IGraphic);
+          if (result) return result;
+        }
+      }
+    };
+    const cell = this.scenegraph.getCell(col, row);
+    if (cell.role !== 'empty' && !cell.needUpdate) return visit(cell);
+    // Virtualized cells may not have a mounted graphic. Use the same authorized custom layout
+    // without mounting it (or starting animations), so copying beyond the viewport keeps metadata.
+    const column = this.getBodyColumnDefine(col, row) as VTableColumn<Row> | undefined;
+    const layout = this.getCustomLayout(col, row);
+    if (!column?.render || typeof layout !== 'function') return undefined;
+    const range = this.getCellRange(col, row);
+    const width = this.getColsWidth(range.start.col, range.end.col);
+    const height = this.getRowsHeight(range.start.row, range.end.row);
+    const result = layout({
+      col: range.start.col,
+      row: range.start.row,
+      originCol: col,
+      originRow: row,
+      dataValue: this.getCellOriginValue(col, row),
+      value: this.getCellValue(col, row),
+      rect: { left: 0, top: 0, right: width, bottom: height, width, height },
+      table: this,
+      editStyleInfo: getCellLatestInfo(this, col, row, range)
+    });
+    const graphic = result?.rootContainer ? decodeReactDom(result.rootContainer) as IGraphic : undefined;
+    try {
+      return visit(graphic);
+    } finally {
+      graphic?.release();
+    }
+  }
+
+  getCopyImageSource(col: number, row: number): string | undefined {
+    if (this.isMosaicProtectedCell(col, row) || this.getCellLocation(col, row) !== 'body') return undefined;
+    const source = this.getGraphicCopyValue(col, row, getCopyImageSource);
+    if (source) return source;
+    if (this.getCellType(col, row) === 'image') {
+      const value = this.getCellValue(col, row);
+      return typeof value === 'string' ? value : undefined;
+    }
+  }
+
+  override getCopyValue(
+    getCellValueFunction?: (col: number, row: number) => string | number,
+    replaceCellValue?: (col: number, row: number) => string | undefined
+  ): string | null {
     return super.getCopyValue((col, row) => {
       if (this.isMosaicProtectedCell(col, row)) return '';
       if (getCellValueFunction) return getCellValueFunction(col, row);
+      const graphicText = this.getGraphicCopyValue(col, row, getGraphicCopyText);
+      if (graphicText !== undefined) return graphicText;
       const editor = this.getCellLocation(col, row) === 'body' ? this.resolveEditor(col, row) as CustomEditor<React.FC, Row> | undefined : undefined;
       return editor?.clipboardValue?.(this.getCellOriginValue(col, row)) ?? this.getCellValue(col, row);
-    });
+    }, replaceCellValue && ((col, row) => this.isMosaicProtectedCell(col, row) ? undefined : replaceCellValue(col, row)));
   }
 
   override release() {
+    closeCustomTooltip(this);
     ImplicitVerifyTip.clear(this);
     if (!this.isReleased) this.cancelEditCell();
     super.release();
   }
 
   override updateColumns(...args: Parameters<BasicsListTable['updateColumns']>) {
+    closeCustomTooltip(this);
     this.editorManager?.cancelEdit();
     super.updateColumns(...args);
     ImplicitVerifyTip.refresh(this);
   }
 
   override updateOption(...args: Parameters<BasicsListTable['updateOption']>) {
+    closeCustomTooltip(this);
     ImplicitVerifyTip.clear(this);
     this.editorManager?.cancelEdit();
     return super.updateOption(...args);
   }
 
   override setRecords(records: Row[], option?: Parameters<BasicsListTable['setRecords']>[1]) {
+    closeCustomTooltip(this);
     ImplicitVerifyTip.clear(this);
     this.editorManager?.cancelEdit();
     super.setRecords(records, option);

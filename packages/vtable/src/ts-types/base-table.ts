@@ -1076,7 +1076,13 @@ export interface BaseTableAPI {
 
   isRowHeader: (col: number, row: number) => boolean;
 
-  getCopyValue: (getCellValueFunction?: (col: number, row: number) => string | number) => string;
+  getCopyValue: (
+    getCellValueFunction?: (col: number, row: number) => string | number,
+    replaceCellValue?: (col: number, row: number) => string | undefined
+  ) => string;
+
+  /** Source of the current visible image, for single-cell clipboard copying. */
+  getCopyImageSource?: (col: number, row: number) => string | undefined;
 
   getSelectedCellInfos: () => CellInfo[][];
   getSelectedCellRanges: () => CellRange[];

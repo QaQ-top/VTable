@@ -36,6 +36,7 @@ import { bindIconClickEvent } from './self-event-listener/base-table/icon';
 import { bindDropdownMenuEvent } from './self-event-listener/base-table/dropdown-menu';
 import { bindDBClickAutoColumnWidthEvent } from './self-event-listener/base-table/dbclick-auto-column-width';
 import { browser } from '../tools/helper';
+import { encodeClipboardImage, encodeClipboardImageHTML, IMAGE_COPY_PLACEHOLDER } from './clipboard-image';
 import { clearActiveCellRangeState, setActiveCellRangeState } from '../tools/style';
 
 type PasteRange = {
@@ -67,6 +68,7 @@ type EventClipboardData = {
   text: string;
   hasHtml?: boolean;
   hasText?: boolean;
+  hasImage?: boolean;
   readFailed?: boolean;
   internalFormulaText?: string;
   internalFormulaHtmlMarker?: string;
@@ -109,6 +111,11 @@ type PasteWriteResult = {
   changedCells: SourceCell[];
   migratedSourceCells: SourceCell[];
 };
+
+type CopyImageCell = { col: number; row: number; source: string; token: string };
+
+// Copy requests in different tables share the same browser clipboard.
+let clipboardCopyGeneration = 0;
 
 export class EventManager {
   table: BaseTableAPI;
@@ -859,6 +866,9 @@ export class EventManager {
   async handleCopy(e: KeyboardEvent, isCut: boolean = false): Promise<CopySnapshot | null> {
     const table = this.table;
     const operationId = ++this.clipboardOperationId;
+    const copyGeneration = ++clipboardCopyGeneration;
+    const isCurrentCopy = () =>
+      this.isClipboardOperationCurrent(operationId) && copyGeneration === clipboardCopyGeneration;
     this.pasteOperationId++;
     if (!isCut) {
       this.resetCutState();
@@ -872,9 +882,90 @@ export class EventManager {
       return null;
     }
 
-    const data = this.table.getCopyValue(
-      table.options.keyboardOptions?.getCopyCellValue?.value as (col: number, row: number) => string | number
+    let attemptedImageCopy = false;
+    const range = copySnapshot.ranges.length === 1 ? copySnapshot.ranges[0] : undefined;
+    const singleCell = range && range.start.col === range.end.col && range.start.row === range.end.row;
+    const imageCells: CopyImageCell[] = [];
+    const automaticImageCopy =
+      !isCut &&
+      !table.options.keyboardOptions?.getCopyCellValue?.value &&
+      !table.options.keyboardOptions?.getCopyCellValue?.html &&
+      !table.options.formatCopyValue;
+    const tokenPrefix = 'VTABLE_IMAGE_' + Date.now() + '_' + Math.random().toString(36).slice(2) + '_';
+    const dataWithTokens = table.getCopyValue(
+      table.options.keyboardOptions?.getCopyCellValue?.value as (col: number, row: number) => string | number,
+      automaticImageCopy
+        ? (col, row) => {
+            const source = this.getCopyImageSource(col, row);
+            if (!source) return undefined;
+            const token = tokenPrefix + imageCells.length + '_END';
+            imageCells.push({ col, row, source, token });
+            return token;
+          }
+        : undefined
     );
+    // Text-only destinations retain TSV and do not receive long image data URLs.
+    const replaceTokens = (value: string, replacement: (index: number) => string) =>
+      value.replace(new RegExp(tokenPrefix + '(\\d+)_END', 'g'), (token, index) =>
+        imageCells[Number(index)]?.token === token ? replacement(Number(index)) : token
+      );
+    const data =
+      imageCells.length && dataWithTokens != null
+        ? replaceTokens(dataWithTokens, () => IMAGE_COPY_PLACEHOLDER)
+        : dataWithTokens;
+    if (imageCells.length && window.isSecureContext && navigator.clipboard?.write && window.ClipboardItem) {
+      attemptedImageCopy = true;
+      e.preventDefault();
+      // Invalidate pending image conversion if the user copies elsewhere on this page.
+      let superseded = false;
+      const invalidate = () => {
+        superseded = true;
+      };
+      document.addEventListener('copy', invalidate, true);
+      document.addEventListener('cut', invalidate, true);
+      const sourcesCurrent = () =>
+        !superseded &&
+        isCurrentCopy() &&
+        imageCells.every(cell => this.getCopyImageSource(cell.col, cell.row) === cell.source);
+      try {
+        const result = await this.queueClipboardWrite(async () => {
+          if (!sourcesCurrent()) return null;
+          if (singleCell && imageCells.length === 1) {
+            const png = encodeClipboardImage(imageCells[0].source).then(blob => {
+              if (!sourcesCurrent()) throw new Error('Image copy became stale');
+              return blob;
+            });
+            void png.catch(() => undefined);
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+            return { html: '', text: '', hasImage: true };
+          }
+          // Browser gets a promise immediately while the keyboard activation is still valid.
+          const html = this.buildImageClipboardHTML(dataWithTokens, imageCells, replaceTokens, sourcesCurrent);
+          const htmlBlob = html.then(value => new Blob([value], { type: 'text/html' }));
+          void htmlBlob.catch(() => undefined);
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              'text/plain': new Blob([data], { type: 'text/plain' }),
+              'text/html': htmlBlob
+            })
+          ]);
+          return { html: await html, text: data, hasHtml: true, hasText: true };
+        });
+        if (!result || !sourcesCurrent()) return null;
+        if (result.hasHtml) {
+          this.lastCopiedClipboardData = result;
+          this.copySourceRange = copySnapshot.copySourceRange;
+        }
+        this.afterCopyData(singleCell ? '' : data, false, copySnapshot);
+        return copySnapshot;
+      } catch {
+        if (!sourcesCurrent()) return null;
+        // Permission, decoding or clipboard failure: keep the captured text fallback.
+      } finally {
+        document.removeEventListener('copy', invalidate, true);
+        document.removeEventListener('cut', invalidate, true);
+      }
+    }
     if (isValid(data)) {
       e.preventDefault();
       let copySucceeded = false;
@@ -882,7 +973,7 @@ export class EventManager {
 
       const canUseAsyncClipboard = window.isSecureContext && !!navigator.clipboard?.writeText;
       const canWriteRichClipboard = window.isSecureContext && !!navigator.clipboard?.write && !!window.ClipboardItem;
-      const hasEventClipboard = !!(e as unknown as ClipboardEvent).clipboardData;
+      const hasEventClipboard = !attemptedImageCopy && !!(e as unknown as ClipboardEvent).clipboardData;
       const dataHTML =
         !canUseAsyncClipboard || canWriteRichClipboard || hasEventClipboard ? this.getCopyDataHTML(data) : null;
       const formulaClipboardData = this.getCopyFormulaPlainData(data, isCut);
@@ -917,7 +1008,7 @@ export class EventManager {
         this.afterCopyData(data, isCut, copySnapshot, !isCut);
         if (isCut && table.keyboardOptions?.showCopyCellBorder) {
           window.setTimeout(() => {
-            if (!this.isClipboardOperationCurrent(operationId)) {
+            if (!isCurrentCopy()) {
               return;
             }
             setActiveCellRangeState(table, copySnapshot.ranges);
@@ -933,7 +1024,7 @@ export class EventManager {
         element.focus();
         // 短暂延迟，确保焦点设置完成
         await new Promise(resolve => setTimeout(resolve, 10));
-        if (!this.isClipboardOperationCurrent(operationId)) {
+        if (!isCurrentCopy()) {
           return null;
         }
       }
@@ -949,7 +1040,7 @@ export class EventManager {
                 name: 'clipboard-write' as PermissionName
               });
               hasPermission = permissionState.state === 'granted';
-              if (!this.isClipboardOperationCurrent(operationId)) {
+              if (!isCurrentCopy()) {
                 return null;
               }
             } catch (permissionError) {
@@ -963,11 +1054,11 @@ export class EventManager {
             // 将复制的数据转为html格式
 
             try {
-              if (!this.isClipboardOperationCurrent(operationId)) {
+              if (!isCurrentCopy()) {
                 return null;
               }
               copiedClipboardData = await this.queueClipboardWrite(async () => {
-                if (!this.isClipboardOperationCurrent(operationId)) {
+                if (!isCurrentCopy()) {
                   return null;
                 }
                 // 尝试使用 ClipboardItem（支持富文本）
@@ -997,11 +1088,11 @@ export class EventManager {
             } catch (clipboardError) {
               console.warn('剪贴板写入失败，使用降级方案:', clipboardError);
               // 降级到传统方法
-              if (!this.isClipboardOperationCurrent(operationId)) {
+              if (!isCurrentCopy()) {
                 return null;
               }
               copySucceeded = this.fallbackCopyToClipboard(plainClipboardData);
-              if (!this.isClipboardOperationCurrent(operationId)) {
+              if (!isCurrentCopy()) {
                 return null;
               }
               if (copySucceeded) {
@@ -1026,7 +1117,7 @@ export class EventManager {
         if (!copySucceeded) {
           return null;
         }
-        if (!this.isClipboardOperationCurrent(operationId)) {
+        if (!isCurrentCopy()) {
           return null;
         }
 
@@ -1041,13 +1132,13 @@ export class EventManager {
       } catch (error) {
         console.error('复制操作失败:', error);
         // 最后的降级方案
-        if (!this.isClipboardOperationCurrent(operationId)) {
+        if (!isCurrentCopy()) {
           return null;
         }
         if (!this.fallbackCopyToClipboard(plainClipboardData)) {
           return null;
         }
-        if (!this.isClipboardOperationCurrent(operationId)) {
+        if (!isCurrentCopy()) {
           return null;
         }
         this.lastCopiedClipboardData = { html: '', text: plainClipboardData, hasText: true, internalFormulaText };
@@ -1067,6 +1158,62 @@ export class EventManager {
       table.clearSelected();
     }
     return copySnapshot;
+  }
+
+  private getCopyImageSource(col: number, row: number): string | undefined {
+    const table = this.table;
+    if (table.getCopyImageSource) return table.getCopyImageSource(col, row);
+    if (table.getCellLocation(col, row) !== 'body' || table.getCellType(col, row) !== 'image') return undefined;
+    const value = table.getCellValue(col, row);
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  private async buildImageClipboardHTML(
+    data: string,
+    cells: CopyImageCell[],
+    replaceTokens: (value: string, replacement: (index: number) => string) => string,
+    isCurrent: () => boolean
+  ): Promise<string> {
+    const images = new Map<string, string>();
+    // Deduplicate URLs and cap the total encoded payload. Other cells remain usable as text.
+    const sources = Array.from(new Set(cells.map(cell => cell.source)));
+    let size = 0;
+    for (let start = 0; start < sources.length && size < 16 * 1024 * 1024; start += 4) {
+      if (!isCurrent()) throw new Error('Image copy became stale');
+      const batch = await Promise.all(
+        sources.slice(start, start + 4).map(async source => {
+          try {
+            return { source, html: await encodeClipboardImageHTML(source) };
+          } catch {
+            return { source, html: IMAGE_COPY_PLACEHOLDER };
+          }
+        })
+      );
+      for (const item of batch) {
+        if (size + item.html.length > 16 * 1024 * 1024) break;
+        images.set(item.source, item.html);
+        size += item.html.length;
+      }
+    }
+    if (!isCurrent()) throw new Error('Image copy became stale');
+    // Existing conversion escapes user text; only locally encoded PNG markup is inserted afterwards.
+    const html = setDataToHTML(data);
+    // Count repeated images too; each inline image contributes to the clipboard payload.
+    let remaining = 16 * 1024 * 1024;
+    const tableStart = html.indexOf('<table>');
+    const richTable = replaceTokens(html.slice(tableStart), index => {
+      const image = images.get(cells[index].source);
+      if (!image || image.length > remaining) return IMAGE_COPY_PLACEHOLDER;
+      remaining -= image.length;
+      return image;
+    });
+    return (
+      '<html><head>' +
+      html.slice(0, tableStart) +
+      '</head><body><!--StartFragment-->' +
+      richTable +
+      '<!--EndFragment--></body></html>'
+    );
   }
 
   private afterCopyData(
@@ -1733,7 +1880,8 @@ export class EventManager {
         html,
         text,
         hasHtml,
-        hasText
+        hasText,
+        hasImage: types.includes('Files') || types.some(type => typeof type === 'string' && type.startsWith('image/'))
       };
     } catch (error) {
       console.warn('读取事件剪贴板数据失败:', error);
@@ -1744,7 +1892,12 @@ export class EventManager {
   private async readClipboardDataForPaste(
     eventClipboardData: EventClipboardData | null
   ): Promise<EventClipboardData | null> {
-    if (eventClipboardData?.readFailed || eventClipboardData?.hasHtml || eventClipboardData?.hasText) {
+    if (
+      eventClipboardData?.readFailed ||
+      eventClipboardData?.hasHtml ||
+      eventClipboardData?.hasText ||
+      eventClipboardData?.hasImage
+    ) {
       return eventClipboardData;
     }
     if (navigator.clipboard?.read) {
@@ -1769,7 +1922,8 @@ export class EventManager {
             }
           }
         }
-        if (clipboardData.hasHtml || clipboardData.hasText) {
+        clipboardData.hasImage = clipboardItems.some(item => item.types.some(type => type.startsWith('image/')));
+        if (clipboardData.hasHtml || clipboardData.hasText || clipboardData.hasImage) {
           return clipboardData;
         }
       } catch (error) {
@@ -1789,7 +1943,8 @@ export class EventManager {
   private decodeHTMLCellValue(cellHTML: string): string {
     const template = document.createElement('template');
     template.innerHTML = cellHTML.replace(/<br\b[^>]*>(?:\r\n|\r|\n)?/gim, '\n').replace(/&nbsp;/gi, ' ');
-    return template.content.textContent ?? '';
+    const text = template.content.textContent ?? '';
+    return text || (template.content.querySelector('img[alt="[图片]"]') ? IMAGE_COPY_PLACEHOLDER : '');
   }
 
   private async processPastedHTML(pastedData: string, pasteContext: PasteContext): Promise<PasteWriteResult> {

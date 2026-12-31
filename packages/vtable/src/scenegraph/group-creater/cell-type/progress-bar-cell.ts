@@ -105,6 +105,7 @@ export function createProgressBarCell(
     showBar,
     barColor,
     barBgColor,
+    barCornerRadius,
     // bgColor,
     barPositiveColor,
     barNegativeColor,
@@ -119,6 +120,35 @@ export function createProgressBarCell(
   } = style;
   let { barHeight, barBottom, barPadding } = style;
   // const { col, row, dataValue: originalValue } = context;
+
+  const autoPadding = barPadding === 'auto';
+  if (barPadding === 'auto') {
+    const text = String(value ?? '');
+    const font = {
+      fontSize: getProp('fontSize', style, col, row, table) ?? 14,
+      fontFamily: getProp('fontFamily', style, col, row, table) ?? 'Arial',
+      fontWeight: getProp('fontWeight', style, col, row, table)
+    };
+    const suffix = text.endsWith('%') ? '%' : '';
+    const labelWidth = text
+      ? Math.ceil(
+          Math.max(
+            table.measureText(text, font).width,
+            table.measureText(String(min) + suffix, font).width,
+            table.measureText(String(max) + suffix, font).width
+          )
+        ) + 6
+      : 0;
+    const [pt, pr, pb, pl] = padding;
+    const textAlign = getProp('textAlign', style, col, row, table);
+    if (textAlign === 'left' || textAlign === 'start') {
+      barPadding = [pt, pr, pb, pl + labelWidth];
+    } else if (textAlign === 'center') {
+      barPadding = [pt, Math.max(pr, width - pl - (width - pl - pr - labelWidth) / 2), pb, pl];
+    } else {
+      barPadding = [pt, pr + labelWidth, pb, pl];
+    }
+  }
 
   // 完善四元组
   if (barPadding.length === 1) {
@@ -154,6 +184,7 @@ export function createProgressBarCell(
 
   contentWidth -= barPaddingRight + barPaddingLeft;
   contentHeight -= barPaddingBottom + barPaddingTop;
+  if (autoPadding && (contentWidth <= 0 || contentHeight <= 0)) return percentCompleteBarGroup;
   if (row === table.rowCount - 1 && [0, '0'].includes(barBottom)) {
     // 单元格边框在表格边界会向内缩进1px，为了避免进度图矩形覆盖边框，这里在最后一行向内缩进1px
     // 详见 packages/vtable/src/scenegraph/graphic/contributions/group-contribution-render.ts getCellSizeForDraw()
@@ -186,6 +217,17 @@ export function createProgressBarCell(
   } else {
     barBottom = Number(barBottom);
   }
+
+  if (autoPadding) {
+    barHeight = Math.max(0, Math.min(barHeight, contentHeight));
+    barBottom = Math.max(0, (contentHeight - barHeight) / 2);
+  }
+
+  const getCornerRadius = (width: number, height: number) => {
+    const maxRadius = Math.max(0, Math.min(width, height) / 2);
+    const clamp = (radius: number) => (Number.isFinite(radius) ? Math.max(0, Math.min(radius, maxRadius)) : 0);
+    return Array.isArray(barCornerRadius) ? barCornerRadius.map(clamp) : clamp(barCornerRadius ?? 0);
+  };
 
   const show = getOrApply(showBar as any, {
     col,
@@ -231,10 +273,11 @@ export function createProgressBarCell(
 
       if (bgFillColor) {
         const barBack = createRect({
-          x: barLeft,
+          x: left,
           y: barTop,
           width: barMaxWidth,
           height: barHeight,
+          cornerRadius: getCornerRadius(barMaxWidth, barHeight),
           fill: bgFillColor
         });
         percentCompleteBarGroup.addChild(barBack);
@@ -255,6 +298,7 @@ export function createProgressBarCell(
         y: barTop,
         width: barSize,
         height: barHeight,
+        cornerRadius: getCornerRadius(barSize, barHeight),
         fill: fillColor
       });
       percentCompleteBarGroup.addChild(barMain);
@@ -287,10 +331,11 @@ export function createProgressBarCell(
       });
       if (bgFillColor) {
         const barBack = createRect({
-          x: barLeft,
+          x: left,
           y: barTop,
           width: barMaxWidth,
           height: barHeight,
+          cornerRadius: getCornerRadius(barMaxWidth, barHeight),
           fill: bgFillColor
         });
         percentCompleteBarGroup.addChild(barBack);
@@ -329,6 +374,7 @@ export function createProgressBarCell(
         y: barRectNega.top,
         width: barRectNega.width,
         height: barRectNega.height,
+        cornerRadius: getCornerRadius(barRectNega.width, barRectNega.height),
         fill: barNagiFillColor
       });
       percentCompleteBarGroup.addChild(barNega);
@@ -368,6 +414,7 @@ export function createProgressBarCell(
         y: barRectPosi.top,
         width: barRectPosi.width,
         height: barRectPosi.height,
+        cornerRadius: getCornerRadius(barRectPosi.width, barRectPosi.height),
         fill: barPosiFillColor
       });
       percentCompleteBarGroup.addChild(barPosi);
@@ -501,10 +548,11 @@ export function createProgressBarCell(
       });
       if (bgFillColor) {
         const barBack = createRect({
-          x: barLeft,
+          x: left,
           y: barTop,
           width: barMaxWidth,
           height: barHeight,
+          cornerRadius: getCornerRadius(barMaxWidth, barHeight),
           fill: bgFillColor
         });
         percentCompleteBarGroup.addChild(barBack);
@@ -546,6 +594,7 @@ export function createProgressBarCell(
         y: barRect.top,
         width: barRect.width,
         height: barRect.height,
+        cornerRadius: getCornerRadius(barRect.width, barRect.height),
         fill: barRectFillColor
       });
       percentCompleteBarGroup.addChild(bar);

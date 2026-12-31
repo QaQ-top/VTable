@@ -157,10 +157,12 @@ export interface ProgressBarStyleOption extends IStyleOption {
   barBgColor?: ColorPropertyDefine;
   // 进度条高度
   barHeight?: number | string;
+  /** 进度条及轨道圆角，默认 0。 */
+  barCornerRadius?: number | number[];
   // 进度条距单元格底部距离
   barBottom?: number | string;
-  // 进度条padding
-  barPadding?: (number | string)[];
+  /** 进度条 padding；auto 根据单元格 padding 和文字宽度自动布局。 */
+  barPadding?: (number | string)[] | 'auto';
   // 进度条正向颜色
   barPositiveColor?: ColorPropertyDefine;
   // 进度条负向颜色
