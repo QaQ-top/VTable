@@ -93,13 +93,14 @@ export class TableComponent {
       pickable: false,
       x: 0,
       y: 0,
-      fontSize: labelFontSize, // 10
+      fontSize: labelFontSize,
       fill: labelColor,
       fontFamily: labelFontFamily,
       text: '',
-      textBaseline: 'top',
-      dx: 12 + 4,
-      dy: -labelFontSize / 2
+      textAlign: 'center',
+      textBaseline: 'middle',
+      dx: 12 + 2 * labelFontSize,
+      dy: -1 // 光学居中：数字和 px 字形略偏下
     });
     const columnResizeLabelBack = createRect({
       visible: false,
@@ -154,13 +155,14 @@ export class TableComponent {
       pickable: false,
       x: 0,
       y: 0,
-      fontSize: labelFontSize, // 10
+      fontSize: labelFontSize,
       fill: labelColor,
       fontFamily: labelFontFamily,
       text: '',
-      textBaseline: 'top',
-      dx: 12 + 4,
-      dy: -labelFontSize / 2
+      textAlign: 'center',
+      textBaseline: 'middle',
+      dx: 12 + 2 * labelFontSize,
+      dy: -1 // 光学居中：数字和 px 字形略偏下
     });
     const rowResizeLabelBack = createRect({
       visible: false,
@@ -594,6 +596,17 @@ export class TableComponent {
     this.columnResizeLabel.hideAll();
   }
 
+  private positionResizeLabel(label: IGroup, x: number, y: number) {
+    const { width = 0, height = 0, dx = 0 } = (label.firstChild as IRect).attribute;
+    const maxX = Math.min(this.table.tableNoFrameWidth, this.table.getAllColsWidth()) - width;
+    const maxY = Math.min(this.table.tableNoFrameHeight, this.table.getAllRowsHeight()) - height / 2;
+    const left = x + dx <= maxX ? x + dx : x - dx - width;
+    label.setAttributes({
+      x: Math.max(0, Math.min(left, maxX)) - dx,
+      y: Math.max(height / 2, Math.min(y, maxY))
+    });
+  }
+
   /**
    * @description: 显示列宽调整组件
    * @param {number} col
@@ -625,11 +638,8 @@ export class TableComponent {
     // this.columnResizeLabel.setAttribute('visible', true);
     if (this.labelVisible) {
       this.columnResizeLabel.showAll();
-      this.columnResizeLabel.setAttributes({
-        visible: true,
-        x: colX,
-        y
-      });
+      this.columnResizeLabel.setAttribute('visible', true);
+      this.positionResizeLabel(this.columnResizeLabel, colX, y);
       (this.columnResizeLabel.lastChild as Text).setAttribute('text', `${this.table.getColWidth(col)}px`);
     }
   }
@@ -661,10 +671,7 @@ export class TableComponent {
 
     // 标签
     if (this.labelVisible) {
-      this.columnResizeLabel.setAttributes({
-        x: colX,
-        y
-      });
+      this.positionResizeLabel(this.columnResizeLabel, colX, y);
       (this.columnResizeLabel.lastChild as Text).setAttribute('text', `${Math.floor(this.table.getColWidth(col))}px`);
     }
   }
@@ -710,11 +717,8 @@ export class TableComponent {
     if (this.labelVisible) {
       // 标签
       this.rowResizeLabel.showAll();
-      this.rowResizeLabel.setAttributes({
-        visible: true,
-        y: rowY,
-        x
-      });
+      this.rowResizeLabel.setAttribute('visible', true);
+      this.positionResizeLabel(this.rowResizeLabel, x, rowY);
       (this.rowResizeLabel.lastChild as Text).setAttribute('text', `${this.table.getRowHeight(row)}px`);
     }
   }
@@ -746,10 +750,7 @@ export class TableComponent {
 
     if (this.labelVisible) {
       // 标签
-      this.rowResizeLabel.setAttributes({
-        y: rowY,
-        x
-      });
+      this.positionResizeLabel(this.rowResizeLabel, x, rowY);
       (this.rowResizeLabel.lastChild as Text).setAttribute('text', `${Math.floor(this.table.getRowHeight(row))}px`);
     }
   }
@@ -1072,10 +1073,10 @@ export class TableComponent {
 
     // columnResizeLabelBack
     (this.columnResizeLabel.lastChild as IText).setAttributes({
-      fontSize: labelFontSize, // 10
+      fontSize: labelFontSize,
       fill: labelColor,
       fontFamily: labelFontFamily,
-      dy: -labelFontSize / 2
+      dx: 12 + 2 * labelFontSize
     });
     // columnResizeLabelText
     (this.columnResizeLabel.firstChild as IRect).setAttributes({
@@ -1088,10 +1089,10 @@ export class TableComponent {
 
     // rowResizeLabelBack
     (this.rowResizeLabel.lastChild as IText).setAttributes({
-      fontSize: labelFontSize, // 10
+      fontSize: labelFontSize,
       fill: labelColor,
       fontFamily: labelFontFamily,
-      dy: -labelFontSize / 2
+      dx: 12 + 2 * labelFontSize
     });
     // rowResizeLabelText
     (this.rowResizeLabel.firstChild as IRect).setAttributes({

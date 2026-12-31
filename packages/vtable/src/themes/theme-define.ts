@@ -593,7 +593,7 @@ export class TableTheme implements ITableThemeDefine {
           return columnResize.labelColor ?? '#FFF';
         },
         get labelFontSize(): number {
-          return columnResize.labelFontSize ?? 10;
+          return columnResize.labelFontSize ?? 12;
         },
         get labelFontFamily(): string {
           return columnResize.labelFontFamily ?? 'sans-serif';
