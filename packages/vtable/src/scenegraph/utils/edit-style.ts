@@ -2,6 +2,8 @@ import { isEmptyValue } from '../../tools/util';
 import { getEditStyleFieldEntry, resolveRecordField } from '../../data/DataSource';
 import type { CellRange, FieldData } from '../../ts-types';
 import { isPromise } from '../../tools/helper';
+
+const isEmptyEditValue = (value: unknown) => isEmptyValue(value) || (Array.isArray(value) && value.length === 0);
 import type { BaseTableAPI } from '../../ts-types/base-table';
 
 export interface CellLatestInfo {
@@ -15,8 +17,11 @@ export interface CellLatestInfo {
 
 // 两边都空、或值相等，都视为无变化
 export function isLatestChanged(oldValue: any, latestValue: any): boolean {
-  if (isEmptyValue(latestValue) && isEmptyValue(oldValue)) return false;
-  if (isEmptyValue(latestValue) || isEmptyValue(oldValue)) return true;
+  if (isEmptyEditValue(latestValue) && isEmptyEditValue(oldValue)) return false;
+  if (isEmptyEditValue(latestValue) || isEmptyEditValue(oldValue)) return true;
+  if (Array.isArray(latestValue) && Array.isArray(oldValue)) {
+    return latestValue.length !== oldValue.length || latestValue.some((value, index) => isLatestChanged(oldValue[index], value));
+  }
   return latestValue !== oldValue;
 }
 
@@ -85,10 +90,10 @@ export function getCellLatestInfo(
   const decorationColor = editStyle.decorationColor;
   const primaryColor = showLatest ? editStyle.latestColor ?? '#229633' : editStyle.savedColor ?? '#FF5600';
 
-  if (isEmptyValue(upperValue)) {
+  if (isEmptyEditValue(upperValue)) {
     return { latestValue: null, compareValue, isDeletion: true, lineCount: 1, primaryColor, decorationColor };
   }
-  if (isEmptyValue(compareValue)) {
+  if (isEmptyEditValue(compareValue)) {
     return { latestValue: upperValue, compareValue: null, isDeletion: false, lineCount: 1, primaryColor };
   }
   return { latestValue: upperValue, compareValue, isDeletion: false, lineCount: 2, primaryColor, decorationColor };

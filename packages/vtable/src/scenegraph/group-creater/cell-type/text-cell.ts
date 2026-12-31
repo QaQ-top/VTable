@@ -142,6 +142,16 @@ export function createCellGroup(
       icons = table.getCellIcons(iconCol, iconRow);
     }
 
+    const rawLatestInfo = latestInfo ?? getCellLatestInfo(table, col, row, range);
+    const sourceCol = range?.start.col ?? col;
+    const sourceRow = range?.start.row ?? row;
+    const define = rawLatestInfo ? table.getBodyColumnDefine(sourceCol, sourceRow) : undefined;
+    const formatEditStyle = define && 'editStyleFormat' in define ? define.editStyleFormat : undefined;
+    const textLatestInfo = rawLatestInfo && formatEditStyle ? {
+      ...rawLatestInfo,
+      latestValue: rawLatestInfo.latestValue == null ? rawLatestInfo.latestValue : formatEditStyle(rawLatestInfo.latestValue, sourceCol, sourceRow),
+      compareValue: rawLatestInfo.compareValue == null ? rawLatestInfo.compareValue : formatEditStyle(rawLatestInfo.compareValue, sourceCol, sourceRow)
+    } : rawLatestInfo;
     createCellContent(
       cellGroup,
       icons,
@@ -162,7 +172,7 @@ export function createCellGroup(
       table,
       cellTheme,
       range,
-      latestInfo ?? getCellLatestInfo(table, col, row, range)
+      textLatestInfo
     );
 
     if ((cellTheme as any)?._vtable?.marked) {

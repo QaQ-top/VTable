@@ -1,8 +1,13 @@
 enum EditorSymbol {
   Input = 'Input',
+  TextArea = 'TextArea',
   Number = 'Number',
   Select = 'Select',
   DatePicker = 'DatePicker',
+  RangePicker = 'RangePicker',
+  Cascader = 'Cascader',
+  TreeSelect = 'TreeSelect',
+  Composite = 'Composite',
 }
 
 /** 右键菜单 menuKey */

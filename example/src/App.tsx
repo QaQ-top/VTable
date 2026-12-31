@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import SheetBugDemo from './SheetBugDemo';
 import ListTableDemo from './ListTableDemo';
+import EditorDemo from './EditorDemo';
 import './App.css';
 
 /**
@@ -13,7 +14,7 @@ import './App.css';
  * 每个 demo 是独立的 React 组件，挂载在不同的 DOM 容器里，避免实例冲突。
  */
 
-type TabKey = 'sheet-bug' | 'list-table';
+type TabKey = 'sheet-bug' | 'list-table' | 'editors';
 
 interface TabInfo {
   key: TabKey;
@@ -22,6 +23,7 @@ interface TabInfo {
 }
 
 const TABS: TabInfo[] = [
+  { key: 'editors', label: '完整编辑器示例', desc: '真实 VTable 编辑器、最新值、马赛克及按行配置' },
   {
     key: 'list-table',
     label: '基础 ListTable 示例',
@@ -35,7 +37,7 @@ const TABS: TabInfo[] = [
 ];
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabKey>('list-table');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => new URLSearchParams(location.search).get('demo') === 'editors' ? 'editors' : 'list-table');
   const activeTabInfo = TABS.find(t => t.key === activeTab)!;
 
   return (
@@ -59,6 +61,7 @@ const App: React.FC = () => {
       <main className="app-main">
         {activeTab === 'sheet-bug' && <SheetBugDemo />}
         {activeTab === 'list-table' && <ListTableDemo />}
+        {activeTab === 'editors' && <EditorDemo />}
       </main>
     </div>
   );

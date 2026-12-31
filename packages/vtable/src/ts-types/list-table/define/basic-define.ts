@@ -59,6 +59,8 @@ export interface IBasicColumnBodyDefine {
   // 列的唯一标识
   key?: number | string;
   fieldFormat?: FieldFormat;
+  /** Optional display-only conversion of each raw value in the built-in edit-style text rows. */
+  editStyleFormat?: (value: any, col: number, row: number) => any;
   width?: number | string;
   minWidth?: number | string;
   maxWidth?: number | string;

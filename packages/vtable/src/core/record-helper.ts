@@ -10,6 +10,11 @@ import { TABLE_EVENT_TYPE } from './TABLE_EVENT_TYPE';
 import { isNumber } from '@visactor/vutils';
 import { getCustomMergeCellFunc } from './utils/get-custom-merge-cell-func';
 
+function isSameCellValue(oldValue: unknown, newValue: unknown): boolean {
+  return oldValue === newValue || (Array.isArray(oldValue) && Array.isArray(newValue) &&
+    oldValue.length === newValue.length && oldValue.every((value, index) => isSameCellValue(value, newValue[index])));
+}
+
 function refreshCustomMergeCellGroups(table: ListTable) {
   // 背景：删除行后 customMergeCell 已更新，但场景树 cellGroup 可能仍保留旧 mergeStart/End。
   // 逻辑：重建内部 merge 查询函数，并对合并范围内所有 cell 逐格触发更新。
@@ -201,7 +206,7 @@ export function listTableChangeCellValue(
       }
     }
     const changedValue = table.getCellOriginValue(col, row);
-    if (oldValue !== changedValue && triggerEvent) {
+    if (!isSameCellValue(oldValue, changedValue) && triggerEvent) {
       const changeValue = {
         col,
         row,
@@ -237,6 +242,9 @@ export async function listTableChangeCellValues(
   noTriggerChangeCellValuesEvent?: boolean,
   shouldCancel?: () => boolean
 ): Promise<boolean[][]> {
+  if (workOnEditableCell) {
+    values = values.map(row => [...row]);
+  }
   const changedCellResults: boolean[][] = [];
   let pasteColEnd = startCol;
   let pasteRowEnd = startRow;
@@ -308,7 +316,7 @@ export async function listTableChangeCellValues(
         if (table.isHasEditorDefine(startCol + j, startRow + i)) {
           const editor = table.getEditor(startCol + j, startRow + i);
           const oldValue = oldValues[i][j];
-          const value = rowValues[j];
+          const value = rowValues[j] = editor?.normalizeValue ? editor.normalizeValue(rowValues[j], oldValue) : rowValues[j];
           const maybePromiseOrValue =
             editor?.validateValue?.(value, oldValue, { col: startCol + j, row: startRow + i }, table) ?? true;
           const asyncResult = isPromise(maybePromiseOrValue);
@@ -351,7 +359,7 @@ export async function listTableChangeCellValues(
         if (table.isHasEditorDefine(startCol + j, startRow + i)) {
           const editor = table.getEditor(startCol + j, startRow + i);
           const oldValue = oldValues[i][j];
-          const value = rowValues[j];
+          const value = rowValues[j] = editor?.normalizeValue ? editor.normalizeValue(rowValues[j], oldValue) : rowValues[j];
           const maybePromiseOrValue =
             editor?.validateValue?.(value, oldValue, { col: startCol + j, row: startRow + i }, table) ?? true;
           if (isPromise(maybePromiseOrValue)) {
@@ -396,7 +404,7 @@ export async function listTableChangeCellValues(
           }
         }
         const changedValue = table.getCellOriginValue(startCol + j, startRow + i);
-        if (oldValue !== changedValue && triggerEvent) {
+        if (!isSameCellValue(oldValue, changedValue) && triggerEvent) {
           const changeValue = {
             col: startCol + j,
             row: startRow + i,

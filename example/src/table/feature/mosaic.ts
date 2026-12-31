@@ -20,6 +20,7 @@ const DEFAULT_MOSAIC: Readonly<MosaicOptions> = {
 };
 
 export function matchesMosaicValue(value: unknown, marker?: MosaicOptions['value']): boolean {
+  if (Array.isArray(value)) return value.some(item => matchesMosaicValue(item, marker));
   return typeof value === 'string' && (Array.isArray(marker) ? marker.includes(value) : marker === value);
 }
 

@@ -125,15 +125,32 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   override getCopyValue(getCellValueFunction?: (col: number, row: number) => string | number): string | null {
-    if (!this.correctOptions.mosaic) return super.getCopyValue(getCellValueFunction);
     return super.getCopyValue((col, row) => {
       if (this.isMosaicProtectedCell(col, row)) return '';
-      return getCellValueFunction ? getCellValueFunction(col, row) : this.getCellValue(col, row);
+      if (getCellValueFunction) return getCellValueFunction(col, row);
+      const editor = this.getCellLocation(col, row) === 'body' ? this.resolveEditor(col, row) as CustomEditor<React.FC, Row> | undefined : undefined;
+      return editor?.clipboardValue?.(this.getCellOriginValue(col, row)) ?? this.getCellValue(col, row);
     });
   }
 
-  override setRecords(records: Row[]) {
-    super.setRecords(records);
+  override release() {
+    if (!this.isReleased) this.cancelEditCell();
+    super.release();
+  }
+
+  override updateColumns(...args: Parameters<BasicsListTable['updateColumns']>) {
+    this.editorManager?.cancelEdit();
+    super.updateColumns(...args);
+  }
+
+  override updateOption(...args: Parameters<BasicsListTable['updateOption']>) {
+    this.editorManager?.cancelEdit();
+    return super.updateOption(...args);
+  }
+
+  override setRecords(records: Row[], option?: Parameters<BasicsListTable['setRecords']>[1]) {
+    this.editorManager?.cancelEdit();
+    super.setRecords(records, option);
   }
 
   override fireListeners<TYPE extends keyof TableEventHandlersEventArgumentMap>(
@@ -172,24 +189,26 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
       for (let j = 0; j < result[i].length; j++) {
         const col = startCol + j;
         const row = startRow + i;
-        if (!(await this.validateCandidate(col, row, result[i][j]))) {
-          result[i][j] = this.getCellOriginValue(col, row);
-        }
+        const candidate = await this.validateCandidate(col, row, result[i][j]);
+        result[i][j] = candidate.valid ? candidate.value : this.getCellOriginValue(col, row);
       }
     }
     return [startCol, startRow, result];
   }
 
-  private async validateCandidate(col: number, row: number, value: string | number | null) {
+  private async validateCandidate(col: number, row: number, value: any) {
     if (this.isMosaicValue(value) || col < 0 || row < 0 || col >= this.colCount || row >= this.rowCount || !this.isHasEditorDefine(col, row)) {
-      return false;
+      return { value, valid: false };
     }
     const editor = this.getEditor(col, row);
+    const oldValue = this.getCellOriginValue(col, row);
+    value = editor?.normalizeValue ? editor.normalizeValue(value, oldValue) : value;
+    if (this.isMosaicValue(value)) return { value, valid: false };
     if (editor?.customValidation) {
-      return editor.customValidation({ col, row, value });
+      return { value, valid: await editor.customValidation({ col, row, value }) };
     }
-    const result = await (editor?.validateValue?.(value, this.getCellOriginValue(col, row), { col, row }) ?? true);
-    return result === true || (result as unknown) === 'validate-exit' || (result as unknown) === 'validate-not-exit';
+    const result = await (editor?.validateValue?.(value, oldValue, { col, row }) ?? true);
+    return { value, valid: result === true || (result as unknown) === 'validate-exit' || (result as unknown) === 'validate-not-exit' };
   }
 
   async changeCellValidationValue(
@@ -203,15 +222,16 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
     const record = this.getCellOriginRecord(col, row);
     const define = this.getBodyColumnDefine(col, row);
     const oldValue = this.getCellOriginValue(col, row);
+    const candidate = await this.validateCandidate(col, row, value);
     if (
-      (await this.validateCandidate(col, row, value)) &&
+      candidate.valid &&
       this.dataSource === dataSource &&
       this.dataSource.source === source &&
       this.getCellOriginRecord(col, row) === record &&
       this.getBodyColumnDefine(col, row) === define &&
       this.getCellOriginValue(col, row) === oldValue
     ) {
-      await super.changeCellValue(col, row, value, true);
+      await super.changeCellValue(col, row, candidate.value, true);
     }
   }
 

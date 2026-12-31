@@ -9,6 +9,8 @@ export interface IEditor<V = any, T = any> {
   onStart: (context: EditContext<V, T>) => void;
 
   beforeEnd?: () => void;
+  /** Optional synchronous conversion of a candidate before validation and bulk writes. */
+  normalizeValue?: (value: any, oldValue?: any) => any;
   /**
    * called when cell exits edit mode.
    *

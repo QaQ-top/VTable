@@ -48,3 +48,14 @@
     background-color: transparent;
   }
 }
+// Native autoSize toggles overflow during measurement. Keep a single, stable
+// textarea scrollbar; temporary measurement textareas are not affected.
+textarea.auto-size-textarea,
+.auto-size-textarea textarea {
+  overflow-y: auto !important;
+}
+// Keep AntD's active endpoint indicator within the editor's outer border.
+.range-picker :global([class*="-picker-active-bar"]) {
+  bottom: 1px;
+  height: 1px;
+}
