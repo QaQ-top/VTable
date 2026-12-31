@@ -80,7 +80,7 @@ const formatValue = (field: string, v: any, row: number) => {
   if (v === '~#~') return v;
   const choice = row === 2 ? otherOptions : options;
   const treeOptions = tree.flatMap(o => [o, ...(o.children ?? [])]);
-  if (['popup', 'popupMulti', 'transfer'].includes(field)) {
+  if (['popup', 'popupMulti', 'transfer', 'transferRadio'].includes(field)) {
     const records = row === 2 ? peopleLatest : people;
     const name = (value: any) => records.find(person => person.id === value)?.name ?? value ?? '';
     return Array.isArray(v) ? v.map(name).join(', ') : String(name(v));
@@ -293,10 +293,17 @@ const groupDefinitions = [
         ({ table, row }) => new TransferSelectEditor(table, { props: personProps(row) }),
         320,
         true
+      ),
+      column(
+        'transferRadio',
+        '穿梭框单选',
+        ({ table, row }) => new TransferSelectEditor(table, { props: { ...personProps(row), isRadio: true } }),
+        220,
+        true
       )
     ],
-    sample: { popup: 'u1', popupMulti: ['u1', 'u2'], transfer: ['u2'] },
-    latest: { popup: 'u3', popupMulti: ['u1', 'u4'], transfer: ['u1', 'u3', 'u4'] }
+    sample: { popup: 'u1', popupMulti: ['u1', 'u2'], transfer: ['u2'], transferRadio: ['u2'] },
+    latest: { popup: 'u3', popupMulti: ['u1', 'u4'], transfer: ['u1', 'u3', 'u4'], transferRadio: ['u4'] }
   }
 ];
 type Group = (typeof groupDefinitions)[number];

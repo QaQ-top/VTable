@@ -17,6 +17,8 @@ export interface SelectionDialogProps {
   rowKey?: string;
   labelKey?: string;
   mode?: 'multiple';
+  /** Restrict a transfer to one target value while retaining its array value format. */
+  isRadio?: boolean;
   title?: React.ReactNode;
   modalWidth?: number;
   tableHeight?: number;
@@ -32,6 +34,8 @@ type PanelProps = {
   columns: ChoiceColumn[];
   selected: OptionValue[];
   onSelect: (choice: Choice) => void;
+  onDoubleSelect: (choice: Choice) => void;
+  selectOnClick?: boolean;
   onSelectAll?: (choices: Choice[], checked: boolean) => void;
   filter?: SelectionDialogProps['filter'];
   label: string;
@@ -39,21 +43,24 @@ type PanelProps = {
   height: number;
 };
 
-function ChoiceTable({ choices, columns, selected, onSelect, onSelectAll, filter, label, transfer, height }: PanelProps) {
+function ChoiceTable({ choices, columns, selected, onSelect, onDoubleSelect, selectOnClick, onSelectAll, filter, label, transfer, height }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   const table = useRef<NativeListTable>();
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onDoubleSelectRef = useRef(onDoubleSelect);
+  onDoubleSelectRef.current = onDoubleSelect;
   const onSelectAllRef = useRef(onSelectAll);
   onSelectAllRef.current = onSelectAll;
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const { token } = theme.useToken();
   const rows = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    return choices.filter(choice => !query || (filter ? filter(choice.record, search) :
+    const query = appliedSearch.trim().toLocaleLowerCase();
+    return choices.filter(choice => !query || (filter ? filter(choice.record, appliedSearch) :
       [choice.label, choice.value, ...columns.map(column => choice.record[column.field])].some(value => String(value ?? '').toLocaleLowerCase().includes(query))))
       .map(choice => ({ ...choice.record, __choice: choice, __selected: selected.includes(choice.value) }));
-  }, [choices, columns, selected, search, filter]);
+  }, [choices, columns, selected, appliedSearch, filter]);
   useEffect(() => {
     if (!ref.current) return;
     const instance = new NativeListTable(ref.current, {
@@ -71,10 +78,10 @@ function ChoiceTable({ choices, columns, selected, onSelect, onSelectAll, filter
         checkboxStyle: { checkedFill: token.colorPrimary, checkedStroke: token.colorPrimary } }
     });
     table.current = instance;
-    const selectRow = ({ col, row }: { col: number; row: number }) => {
-      if (row < 1) return;
+    const selectRow = ({ col, row }: { col: number; row: number }, callback = onSelectRef.current) => {
+      if (row < instance.columnHeaderLevelCount) return;
       const choice = instance.getCellRawRecord(col, row)?.__choice as Choice | undefined;
-      if (choice && !choice.disabled) onSelectRef.current(choice);
+      if (choice && !choice.disabled) callback(choice);
     };
     instance.on('checkbox_state_change', event => {
       if (event.row < instance.columnHeaderLevelCount) {
@@ -84,20 +91,49 @@ function ChoiceTable({ choices, columns, selected, onSelect, onSelectAll, filter
         selectRow(event);
       }
     });
-    instance.on('dblclick_cell', event => { if (event.col !== 0) selectRow(event); });
+    // Native click_cell is not emitted for a drag selection. Modifier-clicks are reserved for cell copying.
+    const plainClick = (event: { event?: Event }) => {
+      const mouse = event.event as MouseEvent;
+      return !mouse?.ctrlKey && !mouse?.metaKey && !mouse?.shiftKey && !mouse?.altKey;
+    };
+    if (selectOnClick) instance.on('click_cell', event => {
+      if (event.col !== 0 && plainClick(event)) selectRow(event);
+    });
+    instance.on('dblclick_cell', event => {
+      if (event.col !== 0 && plainClick(event)) selectRow(event, onDoubleSelectRef.current);
+    });
     return () => { table.current = undefined; instance.release(); };
-  }, [columns, transfer, !!onSelectAll, token.fontSize, token.colorText, token.colorBgContainer, token.colorBorderSecondary, token.colorFillAlter, token.colorPrimary]);
+  }, [columns, transfer, selectOnClick, !!onSelectAll, token.fontSize, token.colorText, token.colorBgContainer, token.colorBorderSecondary, token.colorFillAlter, token.colorPrimary]);
   useEffect(() => {
     const instance = table.current;
     if (!instance) return;
+    const currentRows = instance.records;
+    if (currentRows.length === rows.length && rows.every((record, index) => {
+      const previous = currentRows[index].__choice;
+      return previous?.record === record.__choice.record && previous?.disabled === record.__choice.disabled;
+    })) {
+      // A selection-only change must not reset VTable's independent native cell selection/focus.
+      rows.forEach((record, index) => {
+        const previous = currentRows[index];
+        if (previous.__selected === record.__selected) return;
+        previous.__selected = record.__selected;
+        if (instance.getCellCheckboxState(0, index + instance.columnHeaderLevelCount) !== record.__selected) {
+          instance.setCellCheckboxStateByRecordIndex(index, '_vtable_rowSeries_number', record.__selected);
+        }
+      });
+      return;
+    }
     const scrollTop = instance.scrollTop;
+    instance.clearSelected();
     instance.setRecords(rows);
     instance.setScrollTop(scrollTop);
   }, [rows]);
   return <Flex vertical gap={transfer ? 8 : 12} style={{ flex: transfer ? '1 1 0' : '1 1 auto', minWidth: 0 }}>
     {transfer && <Typography.Text>{label} ({choices.length})</Typography.Text>}
-    <Input aria-label={label + '搜索'} placeholder="搜索名称或编号" allowClear suffix={<SearchOutlined />}
-      value={search} onChange={event => setSearch(event.target.value)}
+    <Input aria-label={label + '搜索'} placeholder="请输入名称或编号" allowClear
+      suffix={<Button type="text" size="small" aria-label={label + '执行搜索'} icon={<SearchOutlined />} onClick={() => setAppliedSearch(search)} />}
+      value={search} onChange={event => { const value = event.target.value; setSearch(value); if (!value) setAppliedSearch(''); }}
+      onPressEnter={event => { if (!event.nativeEvent.isComposing && event.keyCode !== 229) setAppliedSearch(search); }}
       style={{ width: transfer ? '100%' : 240, maxWidth: '100%', height: 30 }} />
     <div ref={ref} data-selection-table={label} style={{ height, width: '100%', minWidth: 0, border: '1px solid ' + token.colorBorderSecondary }} />
     {transfer && <Typography.Text type="secondary">已勾选 {choices.filter(choice => !choice.disabled && selected.includes(choice.value)).length} 项，共 {choices.length} 项</Typography.Text>}
@@ -122,6 +158,8 @@ function ChoiceDialog({ choices, columns, current, multiple, transfer, config, h
   const [leftChecked, setLeftChecked] = useState<OptionValue[]>([]);
   const [rightChecked, setRightChecked] = useState<OptionValue[]>([]);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const radio = transfer && !!config.isRadio;
   const [error, setError] = useState(false);
   const toggle = (values: OptionValue[], value: OptionValue) => values.includes(value) ? values.filter(item => item !== value) : [...values, value];
   const selectAll = (values: OptionValue[], choices: Choice[], checked: boolean) => {
@@ -129,36 +167,55 @@ function ChoiceDialog({ choices, columns, current, multiple, transfer, config, h
     return checked ? [...new Set([...values, ...ids])] : values.filter(value => !ids.includes(value));
   };
   const choose = (choice: Choice) => {
+    if (savingRef.current) return;
     setError(false);
     setDraft(values => multiple ? toggle(values, choice.value) : locked.length ? values : values.includes(choice.value) ? [] : [choice.value]);
   };
-  const move = (right: boolean) => {
+  const move = (right: boolean, keys = right ? leftChecked : rightChecked, direct = false) => {
+    if (savingRef.current) return;
     setError(false);
-    setDraft(values => right ? [...new Set([...values, ...leftChecked])] : values.filter(value => !rightChecked.includes(value)));
+    setDraft(values => right ? radio ? locked.length ? values : keys.slice(0, 1) :
+      [...new Set(direct ? [...keys, ...values] : [...values, ...keys])] : values.filter(value => !keys.includes(value) || locked.includes(value)));
     setLeftChecked([]);
     setRightChecked([]);
   };
-  const confirm = async () => {
-    if (saving) return;
+  const confirm = async (values = draft) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
-    try { if (!await onConfirm(draft)) setError(true); }
-    finally { setSaving(false); }
+    try { if (!await onConfirm(values)) setError(true); }
+    finally { savingRef.current = false; setSaving(false); }
   };
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+  useEffect(() => {
+    if (transfer) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if ((event.target as HTMLElement)?.closest?.('input, textarea, button, [contenteditable=true]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void confirmRef.current();
+    };
+    host.addEventListener('keydown', onKeyDown, true);
+    return () => host.removeEventListener('keydown', onKeyDown, true);
+  }, [host, transfer]);
+  const toggleChecked = (values: OptionValue[], choice: Choice) => radio ? values.includes(choice.value) ? [] : [choice.value] : toggle(values, choice.value);
   return <Modal open title={config.title ?? (transfer ? '穿梭框选择' : '表格选择')} width={config.modalWidth ?? (transfer ? 650 : 660)}
-    getContainer={host} mask={{ closable: false }} onCancel={onCancel} onOk={confirm} confirmLoading={saving} okText="保存" cancelText="取消"
+    getContainer={host} mask={{ closable: false }} onCancel={onCancel} onOk={() => confirm()} confirmLoading={saving} okText="保存" cancelText="取消"
     styles={{ container: { padding: 0 }, header: { minHeight: 40, padding: '0 12px', marginBottom: 0, display: 'flex', alignItems: 'center' }, body: { padding: transfer ? '16px 12px 9px' : 12, pointerEvents: saving ? 'none' : undefined }, footer: { marginTop: 7, padding: '10px 16px' } }}
     okButtonProps={{ style: { height: 30, minWidth: 72 } }} cancelButtonProps={{ style: { height: 30, minWidth: 72 } }}
     destroyOnHidden>
     {transfer ? <Flex align="center" gap={8}>
-      <ChoiceTable choices={choices.filter(choice => !draft.includes(choice.value))} columns={columns} selected={leftChecked}
-        onSelect={choice => setLeftChecked(values => toggle(values, choice.value))} onSelectAll={(choices, checked) => setLeftChecked(values => selectAll(values, choices, checked))} filter={config.filter} label="可选" transfer height={config.tableHeight ?? 346} />
+      <ChoiceTable choices={choices.filter(choice => !draft.includes(choice.value)).map(choice => radio && locked.length ? { ...choice, disabled: true } : choice)} columns={columns} selected={leftChecked}
+        selectOnClick onSelect={choice => setLeftChecked(values => toggleChecked(values, choice))} onDoubleSelect={choice => move(true, [choice.value], true)} onSelectAll={radio ? undefined : (choices, checked) => setLeftChecked(values => selectAll(values, choices, checked))} filter={config.filter} label="可选" transfer height={config.tableHeight ?? 346} />
       <Flex vertical gap={4} style={{ flex: 'none' }}>
         <Button type="primary" size="small" icon={<RightOutlined />} aria-label="移入" disabled={saving || !leftChecked.length} onClick={() => move(true)} />
         <Button type="primary" size="small" icon={<LeftOutlined />} aria-label="移出" disabled={saving || !rightChecked.length} onClick={() => move(false)} />
       </Flex>
-      <ChoiceTable choices={choices.filter(choice => draft.includes(choice.value))} columns={columns} selected={[...rightChecked, ...locked]}
-        onSelect={choice => setRightChecked(values => toggle(values, choice.value))} onSelectAll={(choices, checked) => setRightChecked(values => selectAll(values, choices, checked))} filter={config.filter} label="已选" transfer height={config.tableHeight ?? 346} />
-    </Flex> : <ChoiceTable choices={!multiple && locked.length ? choices.map(choice => ({ ...choice, disabled: true })) : choices} columns={columns} selected={draft} onSelect={choose} onSelectAll={multiple ? (choices, checked) => setDraft(values => selectAll(values, choices, checked)) : undefined} filter={config.filter} label="可选项" height={config.tableHeight ?? 226} />}
+      <ChoiceTable choices={choices.filter(choice => draft.includes(choice.value)).sort((a, b) => draft.indexOf(a.value) - draft.indexOf(b.value))} columns={columns} selected={[...rightChecked, ...locked]}
+        onSelect={choice => setRightChecked(values => toggleChecked(values, choice))} onDoubleSelect={choice => move(false, [choice.value], true)} onSelectAll={radio ? undefined : (choices, checked) => setRightChecked(values => selectAll(values, choices, checked))} filter={config.filter} label="已选" transfer height={config.tableHeight ?? 346} />
+    </Flex> : <ChoiceTable choices={!multiple && locked.length ? choices.map(choice => ({ ...choice, disabled: true })) : choices} columns={columns} selected={draft} onSelect={choose} onDoubleSelect={choice => { const values = [...new Set([...locked, choice.value])]; setDraft(values); void confirm(values); }} onSelectAll={multiple ? (choices, checked) => setDraft(values => selectAll(values, choices, checked)) : undefined} filter={config.filter} label="可选项" height={config.tableHeight ?? 226} />}
     <Flex justify="space-between" align="center" style={{ marginTop: 8 }}>
       <Typography.Text>已选择 {draft.length} 项{!transfer && <>，共 {choices.length} 项</>}</Typography.Text>
       {config.allowClear !== false && <Button type="link" disabled={saving || !draft.some(value => !locked.includes(value))} onClick={() => { setDraft(locked); setLeftChecked([]); setRightChecked([]); setError(false); }}>清空</Button>}
@@ -189,6 +246,7 @@ export abstract class SelectionDialogEditor<Row extends WholeRow> extends Select
   }
   protected override get choiceOptions() { return this.choices; }
   protected override candidateIsValid(value: any): boolean {
+    if (this.transfer && this.config.isRadio && (this.decode(value)?.length ?? 0) > 1) return false;
     if (!this.editing) return super.candidateIsValid(value);
     const original = this.multiple ? this.decode(this.dataValue) ?? [] : [this.dataValue];
     const locked = this.choices.filter(choice => choice.disabled && original.includes(choice.value)).map(choice => choice.value);
