@@ -24,6 +24,7 @@ const PLM_ROW_BG = '#d4eafd';
 const PLM_OVERLAP_BG = '#c5e4ff';
 const PLM_HOVER_BG = '#fafafa';
 const plmTheme = VTable.themes.DEFAULT.extends({
+  underlayBackgroundColor: '#fafafa',
   bodyStyle: { bgColor: '#ffffff', hover: { cellBgColor: PLM_HOVER_BG, inlineRowBgColor: PLM_HOVER_BG, inlineColumnBgColor: PLM_HOVER_BG } },
   selectionStyle: { cellBorderColor: '#0563b2', cellBgColor: PLM_CELL_BG, selectionFillMode: 'replace' }
 });

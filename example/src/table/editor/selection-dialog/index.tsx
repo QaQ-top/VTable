@@ -41,9 +41,10 @@ type PanelProps = {
   label: string;
   transfer?: boolean;
   height: number;
+  underlayBackgroundColor: string;
 };
 
-function ChoiceTable({ choices, columns, selected, onSelect, onDoubleSelect, selectOnClick, onSelectAll, filter, label, transfer, height }: PanelProps) {
+function ChoiceTable({ choices, columns, selected, onSelect, onDoubleSelect, selectOnClick, onSelectAll, filter, label, transfer, height, underlayBackgroundColor }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   const table = useRef<NativeListTable>();
   const onSelectRef = useRef(onSelect);
@@ -73,7 +74,8 @@ function ChoiceTable({ choices, columns, selected, onSelect, onDoubleSelect, sel
       records: rows, widthMode: 'adaptive', defaultRowHeight: 30, defaultHeaderRowHeight: transfer ? 28 : 24,
       keyboardOptions: { copySelected: true, cutSelected: false, pasteValueToCell: false },
       select: { disableHeaderSelect: true, disableSelect: col => col === 0 },
-      theme: { defaultStyle: { padding: [0, 8, 0, 8], fontSize: token.fontSize, color: token.colorText, bgColor: token.colorBgContainer, borderColor: token.colorBorderSecondary },
+      theme: { underlayBackgroundColor, defaultStyle: { padding: [0, 8, 0, 8], fontSize: token.fontSize, color: token.colorText, bgColor: token.colorBgContainer, borderColor: token.colorBorderSecondary },
+        bodyStyle: { bgColor: token.colorBgContainer },
         headerStyle: { bgColor: token.colorFillAlter, color: token.colorText },
         checkboxStyle: { checkedFill: token.colorPrimary, checkedStroke: token.colorPrimary } }
     });
@@ -103,7 +105,7 @@ function ChoiceTable({ choices, columns, selected, onSelect, onDoubleSelect, sel
       if (event.col !== 0 && plainClick(event)) selectRow(event, onDoubleSelectRef.current);
     });
     return () => { table.current = undefined; instance.release(); };
-  }, [columns, transfer, selectOnClick, !!onSelectAll, token.fontSize, token.colorText, token.colorBgContainer, token.colorBorderSecondary, token.colorFillAlter, token.colorPrimary]);
+  }, [columns, transfer, selectOnClick, !!onSelectAll, token.fontSize, token.colorText, token.colorBgContainer, token.colorBorderSecondary, token.colorFillAlter, token.colorPrimary, underlayBackgroundColor]);
   useEffect(() => {
     const instance = table.current;
     if (!instance) return;
@@ -135,7 +137,9 @@ function ChoiceTable({ choices, columns, selected, onSelect, onDoubleSelect, sel
       value={search} onChange={event => { const value = event.target.value; setSearch(value); if (!value) setAppliedSearch(''); }}
       onPressEnter={event => { if (!event.nativeEvent.isComposing && event.keyCode !== 229) setAppliedSearch(search); }}
       style={{ width: transfer ? '100%' : 240, maxWidth: '100%', height: 30 }} />
-    <div ref={ref} data-selection-table={label} style={{ height, width: '100%', minWidth: 0, border: '1px solid ' + token.colorBorderSecondary }} />
+    <div data-selection-table={label} style={{ height, width: '100%', minWidth: 0, boxSizing: 'border-box', border: '1px solid ' + token.colorBorderSecondary, overflow: 'hidden' }}>
+      <div ref={ref} style={{ width: '100%', height: '100%' }} />
+    </div>
     {transfer && <Typography.Text type="secondary">已勾选 {choices.filter(choice => !choice.disabled && selected.includes(choice.value)).length} 项，共 {choices.length} 项</Typography.Text>}
   </Flex>;
 }
@@ -148,11 +152,12 @@ type DialogProps = {
   transfer: boolean;
   config: SelectionDialogProps;
   host: HTMLElement;
+  underlayBackgroundColor: string;
   onCancel: () => void;
   onConfirm: (values: OptionValue[]) => Promise<boolean>;
 };
 
-function ChoiceDialog({ choices, columns, current, multiple, transfer, config, host, onCancel, onConfirm }: DialogProps) {
+function ChoiceDialog({ choices, columns, current, multiple, transfer, config, host, underlayBackgroundColor, onCancel, onConfirm }: DialogProps) {
   const [draft, setDraft] = useState(current);
   const locked = choices.filter(choice => choice.disabled && current.includes(choice.value)).map(choice => choice.value);
   const [leftChecked, setLeftChecked] = useState<OptionValue[]>([]);
@@ -207,15 +212,15 @@ function ChoiceDialog({ choices, columns, current, multiple, transfer, config, h
     okButtonProps={{ style: { height: 30, minWidth: 72 } }} cancelButtonProps={{ style: { height: 30, minWidth: 72 } }}
     destroyOnHidden>
     {transfer ? <Flex align="center" gap={8}>
-      <ChoiceTable choices={choices.filter(choice => !draft.includes(choice.value)).map(choice => radio && locked.length ? { ...choice, disabled: true } : choice)} columns={columns} selected={leftChecked}
+      <ChoiceTable underlayBackgroundColor={underlayBackgroundColor} choices={choices.filter(choice => !draft.includes(choice.value)).map(choice => radio && locked.length ? { ...choice, disabled: true } : choice)} columns={columns} selected={leftChecked}
         selectOnClick onSelect={choice => setLeftChecked(values => toggleChecked(values, choice))} onDoubleSelect={choice => move(true, [choice.value], true)} onSelectAll={radio ? undefined : (choices, checked) => setLeftChecked(values => selectAll(values, choices, checked))} filter={config.filter} label="可选" transfer height={config.tableHeight ?? 346} />
       <Flex vertical gap={4} style={{ flex: 'none' }}>
         <Button type="primary" size="small" icon={<RightOutlined />} aria-label="移入" disabled={saving || !leftChecked.length} onClick={() => move(true)} />
         <Button type="primary" size="small" icon={<LeftOutlined />} aria-label="移出" disabled={saving || !rightChecked.length} onClick={() => move(false)} />
       </Flex>
-      <ChoiceTable choices={choices.filter(choice => draft.includes(choice.value)).sort((a, b) => draft.indexOf(a.value) - draft.indexOf(b.value))} columns={columns} selected={[...rightChecked, ...locked]}
+      <ChoiceTable underlayBackgroundColor={underlayBackgroundColor} choices={choices.filter(choice => draft.includes(choice.value)).sort((a, b) => draft.indexOf(a.value) - draft.indexOf(b.value))} columns={columns} selected={[...rightChecked, ...locked]}
         onSelect={choice => setRightChecked(values => toggleChecked(values, choice))} onDoubleSelect={choice => move(false, [choice.value], true)} onSelectAll={radio ? undefined : (choices, checked) => setRightChecked(values => selectAll(values, choices, checked))} filter={config.filter} label="已选" transfer height={config.tableHeight ?? 346} />
-    </Flex> : <ChoiceTable choices={!multiple && locked.length ? choices.map(choice => ({ ...choice, disabled: true })) : choices} columns={columns} selected={draft} onSelect={choose} onDoubleSelect={choice => { const values = [...new Set([...locked, choice.value])]; setDraft(values); void confirm(values); }} onSelectAll={multiple ? (choices, checked) => setDraft(values => selectAll(values, choices, checked)) : undefined} filter={config.filter} label="可选项" height={config.tableHeight ?? 226} />}
+    </Flex> : <ChoiceTable underlayBackgroundColor={underlayBackgroundColor} choices={!multiple && locked.length ? choices.map(choice => ({ ...choice, disabled: true })) : choices} columns={columns} selected={draft} onSelect={choose} onDoubleSelect={choice => { const values = [...new Set([...locked, choice.value])]; setDraft(values); void confirm(values); }} onSelectAll={multiple ? (choices, checked) => setDraft(values => selectAll(values, choices, checked)) : undefined} filter={config.filter} label="可选项" height={config.tableHeight ?? 226} />}
     <Flex justify="space-between" align="center" style={{ marginTop: 8 }}>
       <Typography.Text>已选择 {draft.length} 项{!transfer && <>，共 {choices.length} 项</>}</Typography.Text>
       {config.allowClear !== false && <Button type="link" disabled={saving || !draft.some(value => !locked.includes(value))} onClick={() => { setDraft(locked); setLeftChecked([]); setRightChecked([]); setError(false); }}>清空</Button>}
@@ -279,7 +284,7 @@ export abstract class SelectionDialogEditor<Row extends WholeRow> extends Select
         value: this.multiple ? current : current[0], mode: this.multiple ? 'multiple' : undefined, options: choices, open: false
       }} />
       <ChoiceDialog choices={choices} columns={columns} current={current} multiple={this.multiple} transfer={this.transfer} config={config}
-        host={host} onCancel={() => this.tableInstance.cancelEditCell()}
+        host={host} underlayBackgroundColor={this.tableInstance.theme.underlayBackgroundColor} onCancel={() => this.tableInstance.cancelEditCell()}
         onConfirm={async values => {
           const value = this.multiple ? this.encode(values) : values[0] ?? null;
           if (this.context !== context || !this.editing) return false;
