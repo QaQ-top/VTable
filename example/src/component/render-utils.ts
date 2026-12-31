@@ -4,6 +4,17 @@ import type { IGraphic, ITextGraphicAttribute } from '@visactor/vtable/es/vrende
 
 export type RenderValue = TYPES.FieldData;
 export type RenderCellInfo = TYPES.CustomRenderFunctionArg;
+export type RenderOption<T> = T | ((value: RenderValue, cellInfo: RenderCellInfo) => T);
+export type TextAppearance = Pick<ITextGraphicAttribute, 'fontFamily' | 'fontSize' | 'fontWeight' | 'fontStyle'>;
+export type ContentAlign = 'left' | 'center' | 'right';
+
+export function resolveRenderOption<T>(option: RenderOption<T> | undefined, value: RenderValue, cellInfo: RenderCellInfo): T | undefined {
+  return typeof option === 'function' ? (option as (value: RenderValue, cellInfo: RenderCellInfo) => T)(value, cellInfo) : option;
+}
+
+export function nonNegativeSize(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
 
 export function getTextAttributes({ table, col, row }: RenderCellInfo): ITextGraphicAttribute {
   const style = table._getCellStyle(col, row);
@@ -27,7 +38,7 @@ export function positiveSize(value: number | undefined, fallback: number): numbe
 
 /** 非文字图形的悬浮信息，只存在于当前 Canvas 图形，不进入业务记录。 */
 export type RenderHint =
-  | { kind: 'image'; src: string; width: number; height: number; alt: string; borderColor?: string }
+  | { kind: 'image'; src: string; width: number; height: number; alt: string; borderColor?: string; borderWidth?: number; borderRadius?: number; objectFit?: 'contain' | 'cover' | 'fill' }
   | { kind: 'text'; text: string };
 const hints = new WeakMap<IGraphic, RenderHint>();
 // Keep clipboard metadata independent from optional hover previews.

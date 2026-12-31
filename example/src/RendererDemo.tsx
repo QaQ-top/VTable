@@ -391,10 +391,43 @@ const treeRows: Row[] = [
   },
   { id: 'r', name: '独立部件', seq: '2', qty: 6, status: '草稿' }
 ];
+const customStyleColumns: Column[] = [
+  column('status', '自定义 Tag', 150, (_, cellInfo) => ({
+    rootContainer: <Tag attribute={{ cellInfo, color: v => v === '已发布' ? '#dcfce7' : '#ede9fe',
+      textColor: v => v === '已发布' ? '#166534' : '#6d28d9', borderColor: '#a78bfa',
+      borderWidth: 1, borderRadius: 10, padding: [4, 9], textStyle: { fontWeight: 'bold' },
+      icon: 'circle', iconSize: 7, gap: 5, align: 'center' }} />,
+    renderDefault: false
+  })),
+  column('mpn', '自定义 Badge', 220, (_, cellInfo) => ({
+    rootContainer: <Badge attribute={{ cellInfo, count: v => counts[display(v)] ?? 0, maxCount: 9,
+      backgroundColor: '#fce7f3', color: '#9d174d', borderColor: '#f472b6', borderRadius: 4,
+      padding: [2, 5], gap: 5, textStyle: { fontWeight: 'bold' } }} />,
+    renderDefault: false
+  })),
+  column('health', '自定义状态点', 110, (_, cellInfo) => ({
+    rootContainer: <StatusDot attribute={{ cellInfo, color: 'transparent',
+      borderColor: v => healthColors[display(v)] ?? '#999', borderWidth: 2, size: 15, align: 'center' }} />,
+    renderDefault: false
+  })),
+  column('image', '自定义图片', 125, (_, cellInfo) => ({
+    rootContainer: <Image attribute={{ cellInfo, width: 38, height: 32, borderColor: '#7c3aed',
+      borderWidth: 2, borderRadius: 6, preview: { width: 100, height: 80 }, align: 'center' }} />,
+    renderDefault: false
+  })),
+  column('name', '自定义高亮', 200, (_, cellInfo) => ({
+    rootContainer: <HighlightText attribute={{ cellInfo, keywords: v => [String(v).slice(0, 2)],
+      color: '#7c3aed', highlightStyle: { fontWeight: 'bold', fontSize: 15 } }} />,
+    renderDefault: false
+  })),
+  {
+    ...numberColumns[0], title: '自定义进度条',
+    style: { barColor: '#7c3aed', barBgColor: '#ede9fe', barHeight: 10, barCornerRadius: 5 }
+  }
+];
 const sectionTheme: OnChainVTableProps<Row>['theme'] = {
   defaultStyle: { borderColor: '#e4e8ef' },
-  headerStyle: { bgColor: '#f0f4f8', color: '#44546a', fontSize: 12 },
-  selectionStyle: { cellBorderColor: '#0068fa' }
+  headerStyle: { bgColor: '#f0f4f8', color: '#44546a', fontSize: 12 }
 };
 function DemoTable({
   id,
@@ -594,7 +627,7 @@ export default function RendererDemo() {
         <DemoTable
           id="tree"
           title="06 行选择色块 / 树形展开 / 序号"
-          note="使用已有 rowSelection 和原生树形，可全选，禁用行不可选。"
+          note="机械子件默认勾选；单击序号 1.1 后悬浮 1.2，比较已选行、交叠单元格和整行悬浮；禁用行仍可悬浮。"
           columns={[
             { ...column('name', '物料名称（树）', 350), tree: true },
             column('seq', '序号', 120),
@@ -606,6 +639,26 @@ export default function RendererDemo() {
             hierarchyExpandLevel: 2,
             rowSelection: {
               getCheckboxProps: (record: any) => ({ checked: !!record?.checked, disabled: !!record?.disabled })
+            }
+          }}
+        />
+        <DemoTable
+          id="custom-style"
+          title="07 自定义渲染与主题（对照以上默认样式）"
+          note="自定义行选中紫色、单元格粉色、重叠浅紫与悬浮浅黄；Tag、Badge、图像及进度条分别指定样式。"
+          columns={customStyleColumns}
+          records={rows.slice(0, 3)}
+          height={205}
+          extra={{
+            defaultRowHeight: 44,
+            theme: {
+              ...sectionTheme,
+              bodyStyle: { hover: { cellBgColor: '#fff4d6', inlineRowBgColor: '#fff4d6' } },
+              selectionStyle: { cellBorderColor: '#ad1457', cellBgColor: '#fce7f3' }
+            },
+            rowSelection: {
+              color: '#7c3aed', selectedRowBgColor: '#ede9fe', selectedCellBgColor: '#e9c5f8',
+              getCheckboxProps: (record: Row) => ({ checked: record.id === 'r2' })
             }
           }}
         />

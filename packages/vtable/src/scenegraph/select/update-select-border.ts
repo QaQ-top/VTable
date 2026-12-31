@@ -17,12 +17,12 @@ export function updateAllSelectComponent(scene: Scenegraph) {
 
   scene.selectingRangeComponents.forEach(
     (selectComp: { rect: IRect; fillhandle?: IRect; role: CellSubLocation }, key: string) => {
-      updateComponent(selectComp, key, scene);
+      updateComponent(selectComp, key, scene, true, true);
     }
   );
   scene.selectedRangeComponents.forEach(
     (selectComp: { rect: IRect; fillhandle?: IRect; role: CellSubLocation }, key: string) => {
-      updateComponent(selectComp, key, scene);
+      updateComponent(selectComp, key, scene, true, true);
     }
   );
 }
@@ -31,7 +31,8 @@ function updateComponent(
   selectComp: { rect: IRect; fillhandle?: IRect; role: CellSubLocation },
   key: string,
   scene: Scenegraph,
-  emitEvent = true
+  emitEvent = true,
+  alignStroke = false
 ) {
   const table = scene.table;
   // key: `${startCol}-${startRow}-${endCol}-${endRow}-${selectId}`
@@ -180,6 +181,10 @@ function updateComponent(
     });
   }
 
+  if (alignStroke && alignSelectionStroke(selectComp.rect, offsetX, offsetY, table.pixelRatio, {
+    left: startCol === 0, right: endCol === table.colCount - 1,
+    top: startRow === 0, bottom: endRow === table.rowCount - 1
+  })) return;
   //#region 处理边缘被截问题
   // 选框边框线绘制在 rect 边缘的中心（half line width），当选区贴着表格最外边界时，
   // 有一半线宽会被 clip 或 canvas 边界裁掉。这里通过收缩/偏移 rect 的宽高来避免“半条线”效果。
@@ -236,6 +241,33 @@ function updateComponent(
     // });
   }
   //#endregion
+}
+
+// Align the stroke to physical pixels, including non-integral Canvas DPRs.
+// Remember the nominal width so repeated rendering or DPR changes never accumulate rounding.
+const nominalSelectionStroke = new WeakMap<IRect, { width: number; applied: number }>();
+function alignSelectionStroke(rect: IRect, offsetX: number, offsetY: number, dpr: number, edge: { left: boolean; right: boolean; top: boolean; bottom: boolean }): boolean {
+  const current = rect.attribute.lineWidth;
+  if (typeof current !== 'number' || current <= 0 || !Number.isFinite(dpr) || dpr <= 0) return false;
+  const previous = nominalSelectionStroke.get(rect);
+  const width = previous?.applied === current ? previous.width : current;
+  const pixels = Math.max(1, Math.round(width * dpr));
+  const applied = pixels / dpr;
+  nominalSelectionStroke.set(rect, { width, applied });
+  const phase = (pixels % 2) / 2;
+  const align = (value: number, edgeDirection = 0) => {
+    const center = value * dpr + edgeDirection * pixels / 2 - phase;
+    return ((edgeDirection > 0 ? Math.ceil(center) : edgeDirection < 0 ? Math.floor(center) : Math.round(center)) + phase) / dpr;
+  };
+  const { x, y, width: w, height: h } = rect.attribute;
+  const left = align(x + offsetX, edge.left ? 1 : 0) - offsetX;
+  const top = align(y + offsetY, edge.top ? 1 : 0) - offsetY;
+  const right = align(x + offsetX + w, edge.right ? -1 : 0) - offsetX;
+  const bottom = align(y + offsetY + h, edge.bottom ? -1 : 0) - offsetY;
+  rect.setAttributes({
+    x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top), lineWidth: applied
+  });
+  return true;
 }
 
 export function updateCellSelectBorder(

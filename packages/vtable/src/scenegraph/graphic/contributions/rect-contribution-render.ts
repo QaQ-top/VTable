@@ -162,7 +162,9 @@ export class SplitRectAfterRenderContribution implements IRectRenderContribution
       // let dy = 0;
       const deltaWidth = 0;
       const deltaHeight = 0;
+      const pixelAligned = rect.name === 'cell-select-border';
       if (
+        !pixelAligned &&
         rect.name !== 'border-rect' && // border-rect not need offset
         rect.name !== 'table-border-rect' && // table-border-rect not need offset
         ((typeof lineWidth === 'number' && lineWidth & 1) ||
@@ -210,8 +212,8 @@ export class SplitRectAfterRenderContribution implements IRectRenderContribution
               stroke,
               strokeArrayWidth || lineWidth,
               strokeArrayColor || strokeColor,
-              Math.ceil(width + deltaWidth),
-              Math.ceil(height + deltaHeight)
+              pixelAligned ? width : Math.ceil(width + deltaWidth),
+              pixelAligned ? height : Math.ceil(height + deltaHeight)
             );
           })
         );
@@ -227,8 +229,8 @@ export class SplitRectAfterRenderContribution implements IRectRenderContribution
           stroke,
           strokeArrayWidth || lineWidth,
           strokeArrayColor || strokeColor,
-          rect.name !== 'table-border-rect' ? Math.ceil(width + deltaWidth) : width + deltaWidth,
-          rect.name !== 'table-border-rect' ? Math.ceil(height + deltaHeight) : height + deltaHeight
+          !pixelAligned && rect.name !== 'table-border-rect' ? Math.ceil(width + deltaWidth) : width + deltaWidth,
+          !pixelAligned && rect.name !== 'table-border-rect' ? Math.ceil(height + deltaHeight) : height + deltaHeight
         );
       }
     }

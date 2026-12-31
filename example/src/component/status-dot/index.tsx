@@ -1,14 +1,16 @@
 import type { ReactElement } from 'react';
 import { graphicCreator } from '@visactor/vtable/es/vrender';
 import { createEditStyleGraphic } from '../edit-style';
-import { positiveSize } from '../render-utils';
-import type { RenderCellInfo, RenderValue } from '../render-utils';
+import { nonNegativeSize, positiveSize, resolveRenderOption } from '../render-utils';
+import type { RenderCellInfo, RenderValue, RenderOption } from '../render-utils';
 
 export interface StatusDotProps {
   cellInfo: RenderCellInfo;
   /** 不返回颜色即隐藏；状态值含义和配色由业务层提供。 */
-  color: string | ((value: RenderValue) => string | undefined | null);
+  color: RenderOption<string | undefined | null>;
   size?: number;
+  borderColor?: RenderOption<string>;
+  borderWidth?: number;
   align?: 'left' | 'center' | 'right';
 }
 
@@ -17,7 +19,7 @@ export default function StatusDot({ attribute }: { attribute: StatusDotProps }):
   const size = positiveSize(attribute.size, 10);
   const getColor = (value: RenderValue) => {
     if (value == null || value === '') return undefined;
-    return typeof color === 'function' ? color(value) : color;
+    return resolveRenderOption(color, value, cellInfo);
   };
 
   // 隐藏状态是合法业务值（例如未签出），不应留下一个空的对比行。
@@ -43,6 +45,8 @@ export default function StatusDot({ attribute }: { attribute: StatusDotProps }):
       if (!fill || diameter <= 0) return graphicCreator.group({ width: 0, height: 0, pickable: false });
       // 留出红线两端，红色状态点也能看清删除标记。
       const overhang = Math.min(2, Math.max(0, (maxLineWidth - diameter) / 2));
+      const stroke = resolveRenderOption(attribute.borderColor, value, cellInfo);
+      const border = stroke ? Math.min(nonNegativeSize(attribute.borderWidth, 1), diameter / 2) : 0;
       const dot = graphicCreator.group({
         width: diameter + overhang * 2,
         height: diameter,
@@ -53,8 +57,10 @@ export default function StatusDot({ attribute }: { attribute: StatusDotProps }):
         graphicCreator.circle({
           x: overhang + diameter / 2,
           y: diameter / 2,
-          radius: diameter / 2,
+          radius: (diameter - border) / 2,
           fill,
+          stroke,
+          lineWidth: border,
           pickable: false
         })
       );

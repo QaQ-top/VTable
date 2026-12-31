@@ -16,7 +16,8 @@ import type { BaseTableAPI } from '../../../ts-types/base-table';
 import { getCellMergeInfo } from '../../utils/get-cell-merge';
 import { InteractionState } from '../../../ts-types';
 import { isArray } from '@visactor/vutils';
-import { getCellSelectColor } from '../../../state/select/is-cell-select-highlight';
+import { getCellSelectColor, isCellSelected } from '../../../state/select/is-cell-select-highlight';
+import { getRowSelectionBackgroundColor, getRowSelectionOptions } from '../../../core/row-selection';
 import { renderStrokeWithCornerRadius } from './rect-contribution-render';
 
 // const highlightDash: number[] = [];
@@ -868,13 +869,19 @@ export class AdjustColorGroupBeforeRenderContribution implements IGroupRenderCon
   ) {
     // 处理hover颜色
     if ((group as Group).role === 'cell') {
-      const table = (group.stage as any).table as BaseTableAPI;
+      (group.attribute as any)._vtableHightLightFill = undefined;
+      const table = (group.stage as any)?.table as BaseTableAPI;
       if (table) {
-        const selectColor = getCellSelectColor(group as Group, table);
+        const cell = group as Group;
+        const rowSelected = cell.col > 0 && !table.isHeader(cell.col, cell.row) &&
+          table.scenegraph?.rowSelectionBackgroundRows.has(cell.row);
+        const selectColor = getCellSelectColor(cell, table);
         if (selectColor) {
           // show select highlight when scrolling
-          (group.attribute as any)._vtableHightLightFill = selectColor;
-        } else if (table.stateManager.interactionState !== InteractionState.scrolling) {
+          (group.attribute as any)._vtableHightLightFill = rowSelected &&
+            isCellSelected(table.stateManager, cell.col, cell.row, cell) === 'cellBgColor'
+            ? getRowSelectionOptions(table)?.selectedCellBgColor ?? selectColor : selectColor;
+        } else if (!rowSelected && table.stateManager.interactionState !== InteractionState.scrolling) {
           const hoverColor = getCellHoverColor(group as Group, table);
           if (hoverColor) {
             (group.attribute as any)._vtableHightLightFill = hoverColor;
@@ -913,6 +920,16 @@ export class AdjustColorGroupAfterRenderContribution implements IGroupRenderCont
     ) => boolean
   ) {
     // 处理hover颜色
+    const table = (group.stage as any)?.table as BaseTableAPI;
+    const cell = group as Group;
+    if (!fillCb && fVisible && cell.role === 'cell' && cell.col > 0 &&
+        !table?.isHeader(cell.col, cell.row) && table?.scenegraph?.rowSelectionBackgroundRows.has(cell.row)) {
+      const oldColor = group.attribute.fill;
+      group.attribute.fill = getRowSelectionBackgroundColor(table);
+      context.setCommonStyle(group, group.attribute, x, y, groupAttribute);
+      context.fill();
+      group.attribute.fill = oldColor;
+    }
     if ((group.attribute as any)._vtableHightLightFill) {
       if (fillCb) {
         // do nothing

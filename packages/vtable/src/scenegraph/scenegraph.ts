@@ -148,6 +148,7 @@ export class Scenegraph {
   customSelectedRangeComponents: Map<string, { rect: IRect; role: CellSubLocation }>;
   rowSelectionRangeComponents: Map<string, { rect: IRect; role: CellSubLocation }> = new Map();
   rowSelectionRangeSignature = '';
+  rowSelectionBackgroundRows = new Set<number>();
   lastSelectId: string;
   component: TableComponent;
   stage: IStage;
@@ -374,6 +375,7 @@ export class Scenegraph {
     delete this.leftBottomCornerGroup.border;
     this.rowSelectionRangeComponents.clear();
     this.rowSelectionRangeSignature = '';
+    this.rowSelectionBackgroundRows.clear();
     this.bodySelectGroup?.clear();
     this.rowHeaderSelectGroup?.clear();
     this.bottomFrozenSelectGroup?.clear();

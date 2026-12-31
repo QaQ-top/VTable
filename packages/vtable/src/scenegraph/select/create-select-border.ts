@@ -95,6 +95,7 @@ export function createCellSelectBorder(
       scene.table
     )
   });
+  rect.name = 'cell-select-border';
   // 创建右下角小方块
   let fillhandle;
   if (isHasFillHandleRect) {

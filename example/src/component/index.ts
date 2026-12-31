@@ -13,3 +13,4 @@ export type { BadgeProps } from './badge';
 export type { HighlightTextProps } from './highlight-text';
 export { default as StatusDot } from './status-dot';
 export type { StatusDotProps } from './status-dot';
+export type { RenderOption, RenderValue, RenderCellInfo, TextAppearance, ContentAlign } from './render-utils';

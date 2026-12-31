@@ -18,6 +18,29 @@ import type { IGraphic, IGroup } from '@visactor/vtable/es/vrender';
 type ParametersOne<T extends (args: any) => any> = T extends (args: infer P) => any ? P : never;
 type Column = VTable.ColumnsDefine[0];
 
+// PLM UI Kit: antd.custom.less / OnChainTable/index.less; AntD 5 rowHoverBg.
+const PLM_CELL_BG = '#ddeffe';
+const PLM_ROW_BG = '#d4eafd';
+const PLM_OVERLAP_BG = '#c5e4ff';
+const PLM_HOVER_BG = '#fafafa';
+const plmTheme = VTable.themes.DEFAULT.extends({
+  bodyStyle: { bgColor: '#ffffff', hover: { cellBgColor: PLM_HOVER_BG, inlineRowBgColor: PLM_HOVER_BG, inlineColumnBgColor: PLM_HOVER_BG } },
+  selectionStyle: { cellBorderColor: '#0563b2', cellBgColor: PLM_CELL_BG, selectionFillMode: 'replace' }
+});
+function resolvePlmRowSelection(config: OnChainVTableProps<WholeRow>['rowSelection'], theme?: OnChainVTableProps<WholeRow>['theme']) {
+  if (!config) return config;
+  const value = typeof config === 'object' ? config : {};
+  const rowBgColor = value.selectedRowBgColor ?? PLM_ROW_BG;
+  const cellBgColor = theme?.bodyStyle?.select?.cellBgColor ?? theme?.defaultStyle?.select?.cellBgColor ?? theme?.selectionStyle?.cellBgColor;
+  const hasFrozenSelectColor = theme?.bottomFrozenStyle?.select?.cellBgColor != null || theme?.rightFrozenStyle?.select?.cellBgColor != null;
+  return {
+    ...value,
+    selectedRowBgColor: rowBgColor,
+    selectedCellBgColor: value.selectedCellBgColor ??
+      (rowBgColor === PLM_ROW_BG && !hasFrozenSelectColor && (cellBgColor == null || cellBgColor === PLM_CELL_BG) ? PLM_OVERLAP_BG : undefined)
+  };
+}
+
 export function generateColumns<Row extends WholeRow>({
   namespace,
   propsColumns,
@@ -112,6 +135,8 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
     () => generateColumns({ namespace, propsColumns: props.columns, cellStyles: props.cellStyles, mosaic: props.mosaic }),
     [namespace, props.columns, props.cellStyles, props.mosaic]
   );
+  const rowSelection = useMemo(() => resolvePlmRowSelection(props.rowSelection, props.theme),
+    [props.rowSelection, props.theme]);
   const applied = useRef<{ table: ListTable<Row>; columns: Column[]; records: typeof props.records } | null>(null);
   useEffect(() => {
     const tableOptions: ConstructorParameters<typeof ListTable<Row>>[1] = {
@@ -122,7 +147,24 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
         ...props.menu,
         contextMenuItems: rightClickMenu.getCellMenu(props.menu?.contextMenuItems)
       },
-      theme: props.theme ? VTable.themes.DEFAULT.extends(props.theme) : props.theme,
+      theme: plmTheme.extends({
+        ...props.theme,
+        bodyStyle: {
+          ...props.theme?.bodyStyle,
+          hover: {
+            ...props.theme?.bodyStyle?.hover,
+            // 默认整行同色；若开发者只给 cellBgColor，它也就是行悬浮色。
+            inlineRowBgColor: props.theme?.bodyStyle?.hover?.inlineRowBgColor ??
+              props.theme?.bodyStyle?.hover?.cellBgColor ?? PLM_HOVER_BG
+          }
+        }
+      }),
+      hover: {
+        ...props.hover,
+        highlightMode: props.hover?.highlightMode ?? 'row',
+        disableHeaderHover: props.hover?.disableHeaderHover ?? true
+      },
+      rowSelection,
       columns
     };
     const tableInstance = new ListTable<Row>(renderTableDom.current!, tableOptions);
@@ -164,8 +206,8 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
     const current = applied.current;
     if (!current) return;
     const options = current.table.correctOptions;
-    if (!isEqual(options.rowSelection, props.rowSelection)) {
-      const next = { ...options, rowSelection: props.rowSelection, columns, editStyle: props.editStyle, iconfont: props.iconfont, mosaic: resolveMosaic(props.mosaic), records: current.table.records };
+    if (!isEqual(options.rowSelection, rowSelection)) {
+      const next = { ...options, rowSelection, columns, editStyle: props.editStyle, iconfont: props.iconfont, mosaic: resolveMosaic(props.mosaic), records: current.table.records };
       current.table.updateOption(next);
       current.columns = columns;
       return;
@@ -177,7 +219,7 @@ const OnChainVTable = <Row extends WholeRow>(props: ParametersOne<React.FC<OnCha
       current.table.updateColumns(columns);
       current.columns = columns;
     }
-  }, [columns, props.editStyle, props.iconfont, props.rowSelection]);
+  }, [columns, props.editStyle, props.iconfont, rowSelection]);
 
   useEffect(() => {
     const current = applied.current;

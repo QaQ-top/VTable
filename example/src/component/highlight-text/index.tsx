@@ -1,13 +1,15 @@
 import type { ReactElement } from 'react';
 import { graphicCreator } from '@visactor/vtable/es/vrender';
 import { createEditStyleGraphic } from '../edit-style';
-import { getTextAttributes, setRenderHint } from '../render-utils';
-import type { RenderCellInfo } from '../render-utils';
+import { getTextAttributes, resolveRenderOption, setRenderHint } from '../render-utils';
+import type { RenderCellInfo, RenderOption, TextAppearance, ContentAlign } from '../render-utils';
 
 export interface HighlightTextProps {
   cellInfo: RenderCellInfo;
-  keywords?: readonly string[];
-  color?: string;
+  keywords?: RenderOption<readonly string[]>;
+  color?: RenderOption<string>;
+  highlightStyle?: RenderOption<TextAppearance>;
+  align?: ContentAlign;
   caseSensitive?: boolean;
 }
 
@@ -34,26 +36,31 @@ export default function HighlightText({ attribute }: { attribute: HighlightTextP
   const group = createEditStyleGraphic({
     cellInfo,
     fitContent: true,
+    align: attribute.align,
     renderValue: ({ value, interactive, measuring, edited, maxLineWidth, lineHeight }) => {
       const text = String(value ?? '').replace(/\r?\n/g, ' ');
       const latest = edited && interactive && !cellInfo.editStyleInfo?.isDeletion;
       const baseFill = latest ? cellInfo.editStyleInfo?.primaryColor : style.fill;
       const fontStyle = latest ? 'italic' : style.fontStyle;
-      const segments = splitHighlight(text, keywords, caseSensitive);
-      const makeText = (value: string, fill: typeof baseFill) =>
-        graphicCreator.text({ ...style, text: value, fill, fontStyle, pickable: false });
+      const segments = splitHighlight(text, resolveRenderOption(keywords, value, cellInfo) ?? [], caseSensitive);
+      const highlightColor = resolveRenderOption(color, value, cellInfo) ?? '#F5325C';
+      const highlightStyle = resolveRenderOption(attribute.highlightStyle, value, cellInfo);
+      const makeText = (text: string, highlighted = false) =>
+        graphicCreator.text({ ...style, text, fontStyle, ...(highlighted ? highlightStyle : undefined),
+          fill: highlighted ? highlightColor : baseFill, pickable: false });
       const graphics = segments.map(part => ({
         part,
-        graphic: makeText(part.text, part.highlight ? color : baseFill)
+        graphic: makeText(part.text, part.highlight)
       }));
       const sizes = graphics.map(({ graphic }) => Math.max(0, graphic.AABBBounds.width()));
       const intrinsic = sizes.reduce((sum, n) => sum + n, 0);
       const width = Math.min(maxLineWidth, intrinsic);
-      const result = graphicCreator.group({ width, height: lineHeight, clip: true, pickable: true });
+      const height = Math.max(lineHeight, ...graphics.map(({ graphic }) => graphic.AABBBounds.height()));
+      const result = graphicCreator.group({ width, height, clip: true, pickable: true });
       if (measuring || !text || width <= 0) return result;
       let x = 0;
       const overflow = intrinsic > width;
-      const dots = makeText('…', baseFill);
+      const dots = makeText('…');
       const dotWidth = dots.AABBBounds.width();
       const limit = overflow ? Math.max(0, width - dotWidth) : width;
       for (let i = 0; i < graphics.length; i++) {
@@ -61,7 +68,7 @@ export default function HighlightText({ attribute }: { attribute: HighlightTextP
         const available = limit - x;
         if (available <= 0) break;
         if (sizes[i] <= available) {
-          graphic.setAttributes({ x, y: Math.max(0, (lineHeight - graphic.AABBBounds.height()) / 2) });
+          graphic.setAttributes({ x, y: Math.max(0, (height - graphic.AABBBounds.height()) / 2) });
           result.appendChild(graphic);
           x += sizes[i];
         } else {
@@ -72,14 +79,14 @@ export default function HighlightText({ attribute }: { attribute: HighlightTextP
             const mid = Math.ceil((lo + hi) / 2);
             const measured = makeText(
               chars.slice(0, mid).join(''),
-              part.highlight ? color : baseFill
+              part.highlight
             ).AABBBounds.width();
             if (measured <= available) lo = mid;
             else hi = mid - 1;
           }
           if (lo) {
-            const clipped = makeText(chars.slice(0, lo).join(''), part.highlight ? color : baseFill);
-            clipped.setAttributes({ x, y: Math.max(0, (lineHeight - clipped.AABBBounds.height()) / 2) });
+            const clipped = makeText(chars.slice(0, lo).join(''), part.highlight);
+            clipped.setAttributes({ x, y: Math.max(0, (height - clipped.AABBBounds.height()) / 2) });
             result.appendChild(clipped);
             x += clipped.AABBBounds.width();
           }
@@ -89,7 +96,7 @@ export default function HighlightText({ attribute }: { attribute: HighlightTextP
       if (overflow && dotWidth <= width) {
         dots.setAttributes({
           x: Math.min(x, width - dotWidth),
-          y: Math.max(0, (lineHeight - dots.AABBBounds.height()) / 2)
+          y: Math.max(0, (height - dots.AABBBounds.height()) / 2)
         });
         result.appendChild(dots);
       }

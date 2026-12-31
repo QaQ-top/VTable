@@ -1,4 +1,4 @@
-import { getRowSelectionOptions, getRowSelectionProps, ROW_SELECTION_FIELD } from '../../core/row-selection';
+import { getRowSelectionOptions, getRowSelectionProps, getRowSelectionBackgroundColor, ROW_SELECTION_FIELD } from '../../core/row-selection';
 import type { Scenegraph } from '../scenegraph';
 import { updateCustomSelectBorder } from './update-custom-select-border';
 
@@ -31,18 +31,32 @@ export function updateRowSelectionHighlight(scene: Scenegraph) {
     else runs.push({ start: row, end: row });
   }
   const style = table.theme.selectionStyle;
+  const rowColor = getRowSelectionBackgroundColor(table);
   const signature = JSON.stringify([table.colCount, table.frozenColCount, table.rightFrozenColCount,
-    table.frozenRowCount, table.bottomFrozenRowCount, style?.cellBgColor, runs]);
+    table.frozenRowCount, table.bottomFrozenRowCount, rowColor, config.selectedCellBgColor, style?.selectionFillMode, runs]);
   if (signature === scene.rowSelectionRangeSignature) return;
   scene.rowSelectionRangeSignature = signature;
   scene.rowSelectionRangeComponents.forEach(component => component.rect.delete());
   scene.rowSelectionRangeComponents.clear();
+  const previousBackgroundRows = scene.rowSelectionBackgroundRows;
+  scene.rowSelectionBackgroundRows = new Set<number>();
+  if (style?.selectionFillMode === 'replace') {
+    // Draw membership on the cell background, independently of the temporary selection.
+    for (const run of runs) {
+      for (let row = run.start; row <= run.end; row++) scene.rowSelectionBackgroundRows.add(row);
+    }
+    if (previousBackgroundRows.size || scene.rowSelectionBackgroundRows.size) {
+      scene.stage.dirty(scene.tableGroup.globalAABBBounds);
+    }
+    return;
+  }
+  if (previousBackgroundRows.size) scene.stage.dirty(scene.tableGroup.globalAABBBounds);
   for (const run of runs) {
     const end = { col: table.colCount - 1, row: run.end };
     // Only the data cells receive the selected background; the leading state block and
     // normal grid remain intact. Transient cell selections own their separate blue border.
     updateCustomSelectBorder(scene, { start: { col: 1, row: run.start }, end }, {
-      cellBgColor: style?.cellBgColor ?? 'rgba(0, 0, 255, 0.1)', cellBorderLineWidth: 0
+      cellBgColor: rowColor, cellBorderLineWidth: 0
     }, scene.rowSelectionRangeComponents);
   }
 }

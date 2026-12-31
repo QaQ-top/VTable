@@ -1,23 +1,29 @@
 import type { ReactElement } from 'react';
 import { graphicCreator } from '@visactor/vtable/es/vrender';
 import { createEditStyleGraphic } from '../edit-style';
-import { getTextAttributes, positiveSize, setGraphicCopyText, setRenderHint } from '../render-utils';
-import type { RenderCellInfo, RenderValue } from '../render-utils';
+import { getTextAttributes, nonNegativeSize, positiveSize, resolveRenderOption, setGraphicCopyText, setRenderHint } from '../render-utils';
+import type { RenderCellInfo, RenderOption, TextAppearance, ContentAlign } from '../render-utils';
 
 export interface BadgeProps {
   cellInfo: RenderCellInfo;
   /** 数值徽标遵循 maxCount/showZero，文字徽标（含中文）直接显示。 */
-  count: number | string | null | undefined | ((value: RenderValue) => number | string | null | undefined);
+  count: RenderOption<number | string | null | undefined>;
   maxCount?: number;
   showZero?: boolean;
-  color?: string;
-  backgroundColor?: string;
+  color?: RenderOption<string>;
+  backgroundColor?: RenderOption<string>;
   fontSize?: number;
+  textStyle?: RenderOption<TextAppearance>;
   gap?: number;
+  padding?: [vertical: number, horizontal: number];
+  borderRadius?: number;
+  borderColor?: RenderOption<string>;
+  borderWidth?: number;
+  align?: ContentAlign;
 }
 
 export default function Badge({ attribute }: { attribute: BadgeProps }): ReactElement {
-  const { cellInfo, count, maxCount = 99, showZero = false, color = '#0563b2', backgroundColor } = attribute;
+  const { cellInfo, count, maxCount = 99, showZero = false } = attribute;
   const style = getTextAttributes(cellInfo);
   const fontSize = positiveSize(attribute.fontSize, Math.max(8, Math.round((style.fontSize ?? 14) * 0.8)));
   const gap = Math.max(0, Number.isFinite(attribute.gap) ? attribute.gap! : Math.max(2, Math.round(fontSize * 0.18)));
@@ -25,9 +31,10 @@ export default function Badge({ attribute }: { attribute: BadgeProps }): ReactEl
   const group = createEditStyleGraphic({
     cellInfo,
     fitContent: true,
+    align: attribute.align,
     renderValue: ({ value, maxLineWidth, lineHeight, interactive, edited }) => {
       const label = String(value ?? '');
-      const n = typeof count === 'function' ? count(value) : count;
+      const n = resolveRenderOption(count, value, cellInfo);
       const badgeText =
         typeof n === 'string'
           ? n.trim()
@@ -43,18 +50,23 @@ export default function Badge({ attribute }: { attribute: BadgeProps }): ReactEl
           ? cellInfo.editStyleInfo?.primaryColor
           : style.fill;
       const fontStyle = edited && interactive && !cellInfo.editStyleInfo?.isDeletion ? 'italic' : style.fontStyle;
+      const backgroundColor = resolveRenderOption(attribute.backgroundColor, value, cellInfo);
+      const borderColor = resolveRenderOption(attribute.borderColor, value, cellInfo);
+      const hasPanel = !!(backgroundColor || borderColor);
       const badgeGraphic = graphicCreator.text({
         ...style,
         text: badgeText,
         fontSize,
-        fill: backgroundColor ? '#fff' : color,
         fontStyle: 'normal',
+        ...resolveRenderOption(attribute.textStyle, value, cellInfo),
+        fill: resolveRenderOption(attribute.color, value, cellInfo) ?? (backgroundColor ? '#fff' : '#0563b2'),
         pickable: false
       });
       const badgeBounds = badgeGraphic.AABBBounds;
-      const badgePadding = backgroundColor ? 4 : 0;
+      const badgePadding = nonNegativeSize(attribute.padding?.[1], hasPanel ? 4 : 0);
+      const verticalPadding = nonNegativeSize(attribute.padding?.[0], hasPanel ? 1 : 0);
       const badgeW = show ? Math.ceil(badgeBounds.width()) + badgePadding * 2 : 0;
-      const badgeH = Math.ceil(badgeBounds.height()) + (backgroundColor ? 2 : 0);
+      const badgeH = Math.ceil(badgeBounds.height()) + verticalPadding * 2;
       const showBadge = show && badgeW + (label ? gap : 0) <= maxLineWidth;
       const reserve = showBadge ? badgeW + (label ? gap : 0) : 0;
       const availableText = Math.max(0, maxLineWidth - reserve);
@@ -75,20 +87,23 @@ export default function Badge({ attribute }: { attribute: BadgeProps }): ReactEl
       }
       if (showBadge) {
         const x = textW + (label ? gap : 0);
-        if (backgroundColor) {
+        if (hasPanel) {
+          const border = borderColor ? Math.min(nonNegativeSize(attribute.borderWidth, 1), badgeH / 2, badgeW / 2) : 0;
           result.appendChild(
             graphicCreator.rect({
-              x,
-              y: centerY,
-              width: badgeW,
-              height: badgeH,
-              fill: backgroundColor,
-              cornerRadius: badgeH / 2,
+              x: x + border / 2,
+              y: centerY + border / 2,
+              width: badgeW - border,
+              height: badgeH - border,
+              fill: backgroundColor || false,
+              stroke: borderColor,
+              lineWidth: border,
+              cornerRadius: nonNegativeSize(attribute.borderRadius, badgeH / 2),
               pickable: false
             })
           );
         }
-        badgeGraphic.setAttributes({ x: x + badgePadding, y: centerY + (backgroundColor ? 1 : 0) });
+        badgeGraphic.setAttributes({ x: x + badgePadding, y: centerY + verticalPadding });
         result.appendChild(badgeGraphic);
       }
       if (interactive && show) {

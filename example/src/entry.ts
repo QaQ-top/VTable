@@ -7,4 +7,4 @@ export * as VTablePlugins from '@visactor/vtable-plugins';
 
 export { RightClickMenuKey, EditorSymbol, Placement } from './const';
 export { Image, Thumbnail, Badge, Tag, HighlightText, StatusDot } from './component';
-export type { ImageProps, BadgeProps, TagProps, HighlightTextProps, StatusDotProps } from './component';
+export type { ImageProps, BadgeProps, TagProps, HighlightTextProps, StatusDotProps, RenderOption, RenderValue, RenderCellInfo, TextAppearance, ContentAlign } from './component';

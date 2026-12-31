@@ -236,8 +236,8 @@ export function createCheckboxCellGroup(
     const blockWidth = Math.max(1, width - iconWidth - 1);
     const blockHeight = Math.max(1, height - 1);
     const emptyIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';
-    const disabledColor = config?.disabledColor ?? '#a6adb8';
-    const disabledSelectedColor = config?.disabledSelectedColor ?? '#94bfff';
+    const disabledColor = config?.disabledColor ?? backgroundColor;
+    const disabledSelectedColor = config?.disabledSelectedColor ?? color;
     checkboxComponent.setAttributes({
       cursor: checkboxComponent.attribute.disabled ? 'not-allowed' : config?.dragOrder && !table.isHeader(col, row) ? 'grab' : 'pointer',
       box: {

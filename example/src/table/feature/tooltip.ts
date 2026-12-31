@@ -65,8 +65,9 @@ function showCustomTooltip<Row extends WholeRow>({
               src: image.src,
               alt: image.alt,
               style: {
-                width: image.width, height: image.height, objectFit: 'contain', display: 'block',
-                boxSizing: 'border-box', border: image.borderColor ? '1px solid ' + image.borderColor : undefined
+                width: image.width, height: image.height, objectFit: image.objectFit ?? 'contain', display: 'block',
+                boxSizing: 'border-box', border: image.borderColor ? (image.borderWidth ?? 1) + 'px solid ' + image.borderColor : undefined,
+                  borderRadius: image.borderRadius
               }
             })
           },

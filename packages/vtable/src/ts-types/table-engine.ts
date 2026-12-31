@@ -251,6 +251,10 @@ export interface RowSelectionOptions {
   backgroundColor?: string;
   disabledColor?: string;
   disabledSelectedColor?: string;
+  /** 已选整行的数据区域底色，未定义时继承 selectionStyle.cellBgColor。 */
+  selectedRowBgColor?: string;
+  /** 行与单元格同时选择时的底色，仅在 replace 模式生效。 */
+  selectedCellBgColor?: string;
   dragOrder?: boolean;
   showSelectAll?: boolean;
   getCheckboxProps?: (record: any) => { checked?: boolean; disabled?: boolean };

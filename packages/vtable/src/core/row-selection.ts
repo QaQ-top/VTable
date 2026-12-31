@@ -13,6 +13,10 @@ export function getRowSelectionColor(table: BaseTableAPI): string {
   return getRowSelectionOptions(table)?.color ?? table.theme.selectionStyle?.cellBorderColor ?? '#0563b2';
 }
 
+export function getRowSelectionBackgroundColor(table: BaseTableAPI): string {
+  return getRowSelectionOptions(table)?.selectedRowBgColor ?? table.theme.selectionStyle?.cellBgColor ?? 'rgba(0, 0, 255, 0.1)';
+}
+
 export function isRowSelectionField(table: BaseTableAPI, field: unknown): boolean {
   return field === ROW_SELECTION_FIELD && !!getRowSelectionOptions(table);
 }
