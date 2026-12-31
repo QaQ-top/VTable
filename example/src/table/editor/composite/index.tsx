@@ -1,5 +1,5 @@
 import { Input, InputProps, InputNumber, InputNumberProps, Select, SelectProps, Flex, Divider, theme } from 'antd';
-import { decodeList, encodeList, flattenOptions, formatOption, matchOption } from '../value-codec';
+import { decodeList, encodeList, flattenOptions, formatOption, matchOption, pastedOption, pastedOptionMatches, INVALID_PASTE } from '../value-codec';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ListTable } from '../../ListTable';
 import type { WholeRow } from '../../feature/types';
@@ -60,16 +60,34 @@ export class CompositeEditor<Row extends WholeRow> extends Editor<CompositeProps
     return second == null || this.choices.some(o => o.value === second && !o.disabled);
   }
   override normalizeValue(value: any) {
-    const raw = decodeList(value, this.format, this.separator);
-    if (!raw || (raw.length && raw.length !== 2)) return value;
-    const decoded = this.decode(value);
-    return decoded ? this.encode(decoded) : value;
+    if (this.tableInstance.isMosaicValue(value)) return value;
+    const explicit = decodeList(value, 'array') ??
+      (this.format === 'comma' && typeof value === 'string' && value.includes(this.separator) ? value.split(this.separator) : undefined);
+    if (explicit) {
+      if (this.tableInstance.isMosaicValue(explicit) || (explicit.length && explicit.length !== 2)) return INVALID_PASTE;
+      const [first, unit] = explicit;
+      const second = unit == null || unit === '' ? null : pastedOption(unit, this.choices, true);
+      if (second === INVALID_PASTE) return INVALID_PASTE;
+      const decoded = this.decode(this.encode([first, second]));
+      return decoded ? this.encode(decoded) : INVALID_PASTE;
+    }
+    if (typeof value !== 'string') return INVALID_PASTE;
+    const candidates: unknown[][] = [];
+    for (const match of value.matchAll(/\s+/g)) {
+      const first = value.slice(0, match.index);
+      const unit = value.slice(match.index! + match[0].length);
+      if (!first || !unit || this.tableInstance.isMosaicValue(first) || this.tableInstance.isMosaicValue(unit)) continue;
+      for (const option of pastedOptionMatches(unit, this.choices)) {
+        const pair = this.decode(this.encode([first, option.value]));
+        if (pair) candidates.push(pair);
+      }
+    }
+    return candidates.length === 1 ? this.encode(candidates[0]) : INVALID_PASTE;
   }
   override formatValue(value: any) {
     const pair = this.decode(value);
     return pair ? [pair[0] ?? '', formatOption(pair[1], this.choices)].filter(v => v !== '').join(' ') : String(value ?? '');
   }
-  override clipboardValue(value: any) { return Array.isArray(value) ? JSON.stringify(value) : String(value ?? ''); }
   override get template() {
     const editor = this;
     const props = this.options?.props;

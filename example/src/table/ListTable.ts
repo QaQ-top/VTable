@@ -7,6 +7,7 @@ import {
 import { CustomEvent, CustomEventName, MosaicOptions, OnChainVTableProps } from './types';
 import { matchesMosaicValue, resolveMosaic } from './feature/mosaic';
 import type { CustomEditor, SelectEditor } from './editor';
+import { ImplicitVerifyTip } from './editor/implicit-verify-tip';
 import { WholeRow } from './feature/types';
 import type { ReactNode } from 'react';
 import type { IEditor } from '@visactor/vtable-editors';
@@ -134,6 +135,7 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   }
 
   override release() {
+    ImplicitVerifyTip.clear(this);
     if (!this.isReleased) this.cancelEditCell();
     super.release();
   }
@@ -141,14 +143,17 @@ export class ListTable<Row extends WholeRow> extends BasicsListTable {
   override updateColumns(...args: Parameters<BasicsListTable['updateColumns']>) {
     this.editorManager?.cancelEdit();
     super.updateColumns(...args);
+    ImplicitVerifyTip.refresh(this);
   }
 
   override updateOption(...args: Parameters<BasicsListTable['updateOption']>) {
+    ImplicitVerifyTip.clear(this);
     this.editorManager?.cancelEdit();
     return super.updateOption(...args);
   }
 
   override setRecords(records: Row[], option?: Parameters<BasicsListTable['setRecords']>[1]) {
+    ImplicitVerifyTip.clear(this);
     this.editorManager?.cancelEdit();
     super.setRecords(records, option);
   }

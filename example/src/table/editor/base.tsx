@@ -8,9 +8,9 @@ import type { CellAddress } from '@visactor/vtable/es/ts-types';
 import type { ListTable } from '../ListTable';
 import type { BasicsAttribute } from '@/utils/attribute';
 import { closeCustomTooltip } from '../feature/tooltip';
-import { VTableFeatureUtils } from '../feature';
+import { ImplicitVerifyTip } from './implicit-verify-tip';
 import type { WholeRow } from '../feature/types';
-import type { ListValueFormat } from './value-codec';
+import { INVALID_PASTE, type ListValueFormat } from './value-codec';
 
 export const getEditorStyle = (style?: React.CSSProperties): React.CSSProperties => ({ width: '100%', height: '100%', ...style, borderRadius: 0, boxShadow: 'none' });
 
@@ -78,6 +78,8 @@ const VerifyTip: React.FC<{ verify: Editor<any, any>['verify']; children?: React
       align={{ offset: [0, 8] }}
       getPopupContainer={node => node.parentElement!}
       styles={{
+        // Keep the native arrow joined to its content at fractional zoom / device pixels.
+        arrow: { marginBlock: 1 },
         container: {
           color: tip && colors[tip.type]
         }
@@ -117,12 +119,10 @@ export class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['
   private popupOpen = false;
   private popupHost?: HTMLDivElement;
 
-  /** Clipboard/validation receive raw values, never formatted labels. */
+  /** Convert pasted display text to raw values before validation. */
   normalizeValue(value: any, _oldValue?: any): any { return value; }
   formatValue(value: any): string { return String(value ?? ''); }
-  clipboardValue(value: any): string | number | undefined {
-    return Array.isArray(value) ? JSON.stringify(value) : undefined;
-  }
+  clipboardValue(_value: any): string | number | undefined { return undefined; }
   protected candidateIsValid(value: any): boolean {
     const maxLength = this.options?.props?.maxLength;
     return typeof value !== 'string' || maxLength == null || value.length <= maxLength;
@@ -341,7 +341,7 @@ export class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['
 
   protected validate(value: T, showTip = true) {
     const validationId = showTip ? ++this.validationId : 0;
-    if (!this.candidateIsValid(value)) {
+    if (value === INVALID_PASTE || !this.candidateIsValid(value)) {
       if (showTip) this.verify.setTip('error', '输入值不符合编辑器要求');
       return Promise.resolve(false);
     }
@@ -389,16 +389,26 @@ export class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['
   }: {
     value: T;
   } & CellAddress) {
-    if (this.tableInstance.isMosaicValue(value) || this.tableInstance.isMosaicProtectedCell(col, row) || await this.isDisabled({ row, col })) {
-      return Promise.resolve(false);
+    const table = this.tableInstance;
+    if (table.isReleased || table.isMosaicValue(value) || table.isMosaicProtectedCell(col, row)) return false;
+    const dataSource = table.dataSource;
+    const source = dataSource.source;
+    const record = table.getCellOriginRecord(col, row);
+    const define = table.getBodyColumnDefine(col, row);
+    const oldValue = table.getCellOriginValue(col, row);
+    const isCurrent = () => !table.isReleased && table.dataSource === dataSource && table.dataSource.source === source &&
+      table.getCellOriginRecord(col, row) === record && table.getBodyColumnDefine(col, row) === define &&
+      Object.is(table.getCellOriginValue(col, row), oldValue);
+    if (await this.isDisabled({ row, col }) || !isCurrent()) return false;
+    const successful = await this.validate(value, false);
+    // A delayed validator must not mark or clear a different cell after a data/column change.
+    if (!isCurrent()) return false;
+    if (!successful) {
+      ImplicitVerifyTip.show(table, { col, row });
+    } else {
+      ImplicitVerifyTip.clear(table, { col, row });
     }
-    return this.validate(value, false).then(successful => {
-      if (!successful) {
-        const implicit = new ImplicitVerifyTip({ tableInstance: this.tableInstance, address: { col, row } });
-        implicit.tip();
-      }
-      return successful;
-    });
+    return successful;
   }
 
   async isDisabled(address: CellAddress) {
@@ -443,74 +453,6 @@ export class Editor<P extends Record<string, any>, Row extends WholeRow, T = P['
         if (this.selectionHidden) hideCellSelectBorder(this.tableInstance.scenegraph);
       }
     });
-  }
-}
-
-class ImplicitVerifyTip<Row extends WholeRow> {
-  readonly tableInstance: ListTable<Row>;
-  readonly col: number;
-  readonly row: number;
-  readonly borderWidth: number;
-  readonly element = document.createElement('div');
-  scrollEventId?: number;
-  constructor({ address, tableInstance }: { address: CellAddress; tableInstance: ListTable<Row> }) {
-    this.tableInstance = tableInstance;
-    this.col = address.col;
-    this.row = address.row;
-    this.element.classList.add(Styles['implicit-verify-tip']);
-    const { borderLineWidth } = tableInstance.getCellStyle(address.col, address.row);
-    this.borderWidth = typeof borderLineWidth == 'number' ? borderLineWidth : borderLineWidth[0] || 0;
-    this.element.addEventListener('animationend', this.remove.bind(this));
-  }
-
-  get key() {
-    return ImplicitVerifyTip.getKey(this);
-  }
-
-  get baseStyle() {
-    return `
-    outline-width: ${this.borderWidth}px;
-    `;
-  }
-
-  tip() {
-    const rect = this.tableInstance.getCellRangeRelativeRect(this.tableInstance.getCellRange(this.col, this.row));
-    const initialRect = VTableFeatureUtils.getFixCellLayout({
-      tableInstance: this.tableInstance,
-      type: 'inside',
-      rect,
-      col: this.col,
-      row: this.row,
-      borderWidth: this.borderWidth
-    });
-    this.adjustPosition(initialRect);
-    this.tableInstance.container.appendChild(this.element);
-    this.element.classList.add(Styles['tip-show']);
-    this.tableInstance.off(this.scrollEventId!);
-    this.scrollEventId = monitorPositionChange({
-      tableInstance: this.tableInstance,
-      row: this.row,
-      col: this.col,
-      initialRect,
-      onPositionChange: rect => {
-        const style = getPositionStyles(rect);
-        this.element.style.cssText = style;
-      }
-    });
-  }
-
-  remove() {
-    this.tableInstance.off(this.scrollEventId!);
-    this.element.remove();
-  }
-
-  adjustPosition(rect: VTableEditors.RectProps) {
-    const style = getPositionStyles({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-    this.element.style.cssText = style + this.baseStyle;
-  }
-
-  static getKey(address: CellAddress) {
-    return `${address.col}-${address.row}`;
   }
 }
 

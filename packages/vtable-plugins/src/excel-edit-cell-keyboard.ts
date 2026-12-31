@@ -32,6 +32,7 @@ export class ExcelEditCellKeyboardPlugin implements pluginsDefinition.IVTablePlu
   name = 'Excel Edit Cell Keyboard';
   runTime = [TABLE_EVENT_TYPE.INITIALIZED];
   table: ListTable;
+  private readonly keyDownListener = this.handleKeyDown.bind(this);
   pluginOptions: IExcelEditCellKeyboardPluginOptions;
   responseKeyboard: ExcelEditCellKeyboardResponse[];
   batchCallChangeCellValuesApi: boolean;
@@ -50,17 +51,16 @@ export class ExcelEditCellKeyboardPlugin implements pluginsDefinition.IVTablePlu
     ];
 
     this.batchCallChangeCellValuesApi = pluginOptions?.batchCallChangeCellValuesApi ?? false;
-
-    this.bindEvent();
   }
   run(...args: [EventArg, TableEventType | TableEventType[], BaseTableAPI]) {
     const table: BaseTableAPI = args[2];
     this.table = table as ListTable;
+    this.bindEvent();
   }
 
   bindEvent() {
     //监听document全局的keydown事件 捕获阶段监听 可以及时阻止事件传播和默认行为
-    document.addEventListener('keydown', this.handleKeyDown.bind(this), true);
+    document.addEventListener('keydown', this.keyDownListener, true);
     //   this.table.on('selected_cell', () => {
     //     this.updateHighlight();
     //   });
@@ -77,7 +77,18 @@ export class ExcelEditCellKeyboardPlugin implements pluginsDefinition.IVTablePlu
   }
   handleKeyDown(event: KeyboardEvent) {
     // this.pluginOptions?.keyDown_before?.(event);
-    if (this.table?.editorManager && this.isExcelShortcutKey(event)) {
+    if (this.table?.editorManager && !this.table.isReleased && this.isExcelShortcutKey(event)) {
+      const editingEditor = this.table.editorManager.editingEditor;
+      const activeElement = document.activeElement as HTMLElement | null;
+      if (
+        editingEditor &&
+        (!activeElement ||
+          (!this.table.getElement().contains(activeElement) &&
+            !editingEditor.isEditorElement?.(activeElement) &&
+            editingEditor.getInputElement?.() !== activeElement))
+      ) {
+        return;
+      }
       const eventKey = event.key.toLowerCase() as ExcelEditCellKeyboardResponse;
       //判断是键盘触发编辑单元格的情况下，那么在编辑状态中切换方向需要选中下一个继续编辑
       if (this.table.editorManager.editingEditor && this.table.editorManager.beginTriggerEditCellMode === 'keydown') {
@@ -129,15 +140,15 @@ export class ExcelEditCellKeyboardPlugin implements pluginsDefinition.IVTablePlu
           (eventKey === ExcelEditCellKeyboardResponse.DELETE || eventKey === ExcelEditCellKeyboardResponse.BACKSPACE)
         ) {
           //响应删除键，删除
-          const selectCells = this.table.getSelectedCellInfos();
           if (
-            selectCells?.length > 0 &&
-            (document.activeElement === this.table.getElement() ||
-              Object.values(this.table.editorManager.cacheLastSelectedCellEditor || {}).some(
+            document.activeElement === this.table.getElement() ||
+            Object.values(this.table.editorManager.cacheLastSelectedCellEditor || {}).some(
                 // 处理情况：没有开始编辑但编辑器及编辑输入框已经存在的情况下（editCellTrigger为keydown）判断当前激活的是cacheLastSelectedCellEditor中的input也应该响应删除单元格
-                (editor: IEditor) => editor.getInputElement?.() === document.activeElement
-              ))
+              (editor: IEditor) => editor.getInputElement?.() === document.activeElement
+            )
           ) {
+            const selectCells = this.table.getSelectedCellInfos();
+            if (!selectCells?.length) return;
             // 如果选中的是范围，则删除范围内的所有单元格
             deleteSelectRange(
               selectCells,
@@ -168,7 +179,8 @@ export class ExcelEditCellKeyboardPlugin implements pluginsDefinition.IVTablePlu
     this.responseKeyboard = [...this.responseKeyboard, ...responseKeyboard];
   }
   release() {
-    document.removeEventListener('keydown', this.handleKeyDown, true);
+    document.removeEventListener('keydown', this.keyDownListener, true);
+    this.table = undefined;
   }
 }
 //将选中单元格的值设置为空

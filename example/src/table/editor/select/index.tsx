@@ -1,5 +1,5 @@
 import { Select, SelectProps } from 'antd';
-import { decodeList, encodeList, flattenOptions, formatOption, matchOption } from '../value-codec';
+import { decodeList, encodeList, flattenOptions, formatOption, matchOption, pastedOption, pastedOptionList, INVALID_PASTE } from '../value-codec';
 import React from 'react';
 import type { ListTable } from '../../ListTable';
 import type { WholeRow } from '../../feature/types';
@@ -37,21 +37,18 @@ export class SelectEditor<Row extends WholeRow> extends Editor<SelectProps<any>,
   }
   override normalizeValue(value: any) {
     if (this.tableInstance.isMosaicValue(value)) return value;
+    const protectedValue = (item: unknown) => this.tableInstance.isMosaicValue(item);
+    const tags = this.options?.props?.mode === 'tags';
     if (this.multiple) {
-      const values = this.decode(value);
-      if (!values || this.tableInstance.isMosaicValue(values)) return value;
-      const mapped = values.map(v => matchOption(v, this.choiceOptions, true)?.value ?? v);
-      return this.encode(mapped);
+      const values = pastedOptionList(value, this.choiceOptions, protectedValue, tags);
+      return values ? this.encode(values) : INVALID_PASTE;
     }
     if (value === '' || value == null) return value;
-    return matchOption(value, this.choiceOptions, true)?.value ?? value;
+    return pastedOption(value, this.choiceOptions, typeof value === 'number', tags);
   }
   override formatValue(value: any) {
     if (this.multiple) return (this.decode(value) ?? []).map(v => formatOption(v, this.choiceOptions)).join(', ');
     return formatOption(value, this.choiceOptions);
-  }
-  override clipboardValue(value: any) {
-    return this.multiple ? (Array.isArray(value) ? JSON.stringify(value) : String(value ?? '')) : undefined;
   }
   protected get componentProps() {
     return {

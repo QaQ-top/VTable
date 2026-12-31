@@ -1,5 +1,5 @@
 import { Cascader, CascaderProps } from 'antd';
-import { decodeList, encodeList, matchOption } from '../value-codec';
+import { decodeList, encodeList, matchOption, pastedOptionMatches, parseOptionText, INVALID_PASTE } from '../value-codec';
 import React from 'react';
 import type { ListTable } from '../../ListTable';
 import type { WholeRow } from '../../feature/types';
@@ -38,15 +38,38 @@ export class CascaderEditor<Row extends WholeRow> extends Editor<CascaderProps, 
       values.every(v => !this.tableInstance.isMosaicValue(v));
   }
   override normalizeValue(value: any) {
-    const values = decodeList(value, this.format);
-    if (!values || this.tableInstance.isMosaicValue(values)) return value;
-    return encodeList(this.path(values, true)?.ids ?? values, this.format);
+    if (this.tableInstance.isMosaicValue(value)) return value;
+    const fields = this.fieldNames;
+    const level = (path: unknown[]) => {
+      let options: readonly any[] = this.options?.props?.options ?? [];
+      for (const id of path) options = options.find(option => option[fields.value] === id)?.[fields.children] ?? [];
+      return options;
+    };
+    const resolve = (segment: string, path: unknown[]) => this.tableInstance.isMosaicValue(segment) ? [] :
+      pastedOptionMatches(segment, level(path).map(o => ({value:o[fields.value], label:o[fields.label], disabled:o.disabled}))).map(o => o.value);
+    const complete = (path: unknown[]) => !level(path).length || !!this.options?.props?.changeOnSelect;
+    // A slash path must not fall back to a different parse when it is ambiguous.
+    const parseText = (text: string) => parseOptionText(text, text.includes('/') ? '/' : ',', resolve, complete);
+    const explicit = decodeList(value, 'array');
+    if (explicit) {
+      if (this.tableInstance.isMosaicValue(explicit)) return value;
+      if (!explicit.length) return encodeList([], this.format);
+      const path = this.path(explicit, true);
+      if (!path) return INVALID_PASTE;
+      if (typeof value === 'string') {
+        const display = parseText(value);
+        if (display === INVALID_PASTE || (display && JSON.stringify(display) !== JSON.stringify(path.ids))) return INVALID_PASTE;
+      }
+      return encodeList(path.ids, this.format);
+    }
+    if (typeof value !== 'string') return INVALID_PASTE;
+    const values = parseText(value);
+    return Array.isArray(values) ? encodeList(values, this.format) : INVALID_PASTE;
   }
   override formatValue(value: any) {
     const values = decodeList(value, this.format);
     return values ? this.path(values)?.labels.join(' / ') ?? values.join(' / ') : String(value ?? '');
   }
-  override clipboardValue(value: any) { return Array.isArray(value) ? JSON.stringify(value) : String(value ?? ''); }
   override get template() {
     return <EditorFormTemplate component={Cascader as React.FC<CascaderProps>} attribute={{
       ...this.getDefaultConfig,

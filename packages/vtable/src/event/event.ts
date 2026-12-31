@@ -1852,8 +1852,10 @@ export class EventManager {
     if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
       return this.getEmptyPasteResult();
     }
+    let writeValues = valuesToPaste;
     if (pasteContext.cutState) {
-      const validatedCellResults = await this.validatePasteTargetCells(pasteRange, valuesToPaste);
+      writeValues = valuesToPaste.map(row => [...row]);
+      const validatedCellResults = await this.validatePasteTargetCells(pasteRange, writeValues);
       if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
         return this.getEmptyPasteResult();
       }
@@ -1864,7 +1866,7 @@ export class EventManager {
     const rawChangedCellResults = await (table as ListTableAPI).changeCellValues(
       col,
       row,
-      valuesToPaste,
+      writeValues,
       !pasteContext.cutState,
       true,
       undefined,
@@ -1920,8 +1922,10 @@ export class EventManager {
     if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
       return this.getEmptyPasteResult();
     }
+    let writeValues = valuesToPaste;
     if (pasteContext.cutState) {
-      const validatedCellResults = await this.validatePasteTargetCells(pasteRange, valuesToPaste);
+      writeValues = valuesToPaste.map(row => [...row]);
+      const validatedCellResults = await this.validatePasteTargetCells(pasteRange, writeValues);
       if (!this.isPasteTargetCurrent(pasteContext.pasteOperationId)) {
         return this.getEmptyPasteResult();
       }
@@ -1932,7 +1936,7 @@ export class EventManager {
     const rawChangedCellResults = await (table as ListTableAPI).changeCellValues(
       col,
       row,
-      valuesToPaste,
+      writeValues,
       !pasteContext.cutState,
       true,
       undefined,
@@ -2042,8 +2046,10 @@ export class EventManager {
         if (canChange) {
           const editor = tableAny.getEditor?.(targetCol, targetRow);
           const oldValue = table.getCellOriginValue?.(targetCol, targetRow);
+          const input = values[rowIndex][colIndex];
+          const value = editor?.normalizeValue ? editor.normalizeValue(input, oldValue) : input;
           const validateResult =
-            editor?.validateValue?.(values[rowIndex][colIndex], oldValue, { col: targetCol, row: targetRow }, table) ??
+            editor?.validateValue?.(value, oldValue, { col: targetCol, row: targetRow }, table) ??
             true;
           const resolvedValidateResult =
             validateResult && typeof (validateResult as Promise<any>).then === 'function'
@@ -2053,6 +2059,8 @@ export class EventManager {
             resolvedValidateResult === true ||
             resolvedValidateResult === 'validate-exit' ||
             resolvedValidateResult === 'validate-not-exit';
+          // Cut writes only after every target passes validation, using the normalized values.
+          if (canChange) values[rowIndex][colIndex] = value;
         }
         changedCellResults[rowIndex][colIndex] = canChange;
       }

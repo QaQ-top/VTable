@@ -28,26 +28,28 @@
 }
 
 .implicit-verify-tip {
-  background-color: transparent;
-  box-sizing: content-box;
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  outline: 2px transparent solid;
+  overflow: hidden;
+  fill: #ff4d4f;
+  opacity: 0;
   &.tip-show {
     animation: tip 1s ease 1 forwards;
   }
 }
 
 @keyframes tip {
-  0% {
-    outline-color: #ff4d4f;
-    background-color: #ff4d5033;
+  0%, 15% {
+    opacity: 1;
   }
   100% {
-    outline-color: transparent;
-    background-color: transparent;
+    opacity: 0;
   }
 }
+
 // Native autoSize toggles overflow during measurement. Keep a single, stable
 // textarea scrollbar; temporary measurement textareas are not affected.
 textarea.auto-size-textarea,

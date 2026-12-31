@@ -1,5 +1,5 @@
 import { DatePicker } from 'antd';
-import { dateFormat, parseDate, decodeList, encodeList } from '../value-codec';
+import { dateFormat, parseDate, decodeList, encodeList, normalizeDatePaste, INVALID_PASTE } from '../value-codec';
 import Styles from '../index.module.less';
 import React from 'react';
 import type { ListTable } from '../../ListTable';
@@ -23,11 +23,12 @@ export class RangePickerEditor<Row extends WholeRow> extends Editor<RangeProps, 
     return list.length === 2 && !!start && !!end && !end.isBefore(start);
   }
   override normalizeValue(value: any) {
-    const list = decodeList(value, this.format);
-    return list ? encodeList(list, this.format) : value;
+    if (this.tableInstance.isMosaicValue(value)) return value;
+    const list = decodeList(value, 'array') ?? (typeof value === 'string' ? value.split(value.includes('~') ? '~' : ',').map(item => item.trim()) : undefined);
+    if (!list || this.tableInstance.isMosaicValue(list) || (list.length && list.length !== 2)) return INVALID_PASTE;
+    return encodeList(list.map(item => normalizeDatePaste(item, this.dates)), this.format);
   }
   override formatValue(value: any) { return (decodeList(value, this.format) ?? []).join(' ~ '); }
-  override clipboardValue(value: any) { return Array.isArray(value) ? JSON.stringify(value) : String(value ?? ''); }
   override get template() {
     const values = decodeList(this.value, this.format) ?? [];
     return <EditorFormTemplate component={DatePicker.RangePicker} attribute={{

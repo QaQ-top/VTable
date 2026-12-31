@@ -1,6 +1,6 @@
 import { DatePicker, DatePickerProps } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { dateFormat, parseDate } from '../value-codec';
+import { dateFormat, parseDate, normalizeDatePaste } from '../value-codec';
 import React from 'react';
 import type { ListTable } from '../../ListTable';
 import type { WholeRow } from '../../feature/types';
@@ -12,6 +12,10 @@ export class DatePickerEditor<Row extends WholeRow> extends Editor<DatePickerPro
   constructor(tableInstance: ListTable<Row>, options?: DatePickerEditor<Row>['options']) { super(tableInstance, options); }
   private get format() { return dateFormat(this.options?.props); }
   protected override candidateIsValid(value: any) { return value == null || value === '' || !!parseDate(value, this.format); }
+  override normalizeValue(value: any) {
+    const picker = this.options?.props?.picker;
+    return !picker || picker === 'date' ? normalizeDatePaste(value, this.format) : value;
+  }
   override get template() {
     return <EditorFormTemplate component={DatePicker} attribute={{
       ...this.getDefaultConfig,

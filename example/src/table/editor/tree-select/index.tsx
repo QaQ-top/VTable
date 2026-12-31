@@ -1,5 +1,5 @@
 import { TreeSelect, TreeSelectProps } from 'antd';
-import { decodeList, encodeList, flattenOptions, formatOption, matchOption } from '../value-codec';
+import { decodeList, encodeList, flattenOptions, formatOption, matchOption, pastedOption, pastedOptionList, INVALID_PASTE } from '../value-codec';
 import React from 'react';
 import type { ListTable } from '../../ListTable';
 import type { WholeRow } from '../../feature/types';
@@ -26,16 +26,14 @@ export class TreeSelectEditor<Row extends WholeRow> extends Editor<TreeSelectPro
   override normalizeValue(value: any) {
     if (this.tableInstance.isMosaicValue(value)) return value;
     if (this.multiple) {
-      const values = this.decode(value);
-      return values && !this.tableInstance.isMosaicValue(values) ? encodeList(values.map(v => matchOption(v, this.choices, true)?.value ?? v), this.format) : value;
+      const values = pastedOptionList(value, this.choices, item => this.tableInstance.isMosaicValue(item));
+      return values ? encodeList(values, this.format) : INVALID_PASTE;
     }
-    return matchOption(value, this.choices, true)?.value ?? value;
+    if (value === '' || value == null) return value;
+    return pastedOption(value, this.choices, typeof value === 'number');
   }
   override formatValue(value: any) {
     return this.multiple ? (this.decode(value) ?? []).map(v => formatOption(v, this.choices)).join(', ') : formatOption(value, this.choices);
-  }
-  override clipboardValue(value: any) {
-    return this.multiple ? (Array.isArray(value) ? JSON.stringify(value) : String(value ?? '')) : undefined;
   }
   override get template() {
     return <EditorFormTemplate component={TreeSelect<any>} cellHeight={this.element.clientHeight} attribute={{
