@@ -5,6 +5,7 @@ import type { CellLatestInfo } from './edit-style';
 
 export const LATEST_TEXT_LINE_GAP = 4;
 export const DEFAULT_DECORATION_COLOR = '#ff4d4f';
+const DECORATION_OVERHANG = 2;
 
 export type EditStyleValueRole = 'latest' | 'previous' | 'deleted';
 
@@ -63,25 +64,50 @@ export function updateEditStyleStrikethrough(
   group: IGroup,
   graphic: IGraphic,
   color = DEFAULT_DECORATION_COLOR,
-  fixedSize?: number
+  fixedSize?: number,
+  availableWidth = group.attribute.width
 ): void {
   const bounds = graphic.AABBBounds;
   const { x = 0, y = 0 } = graphic.attribute;
-  const startX = fixedSize === undefined ? bounds.x1 : x;
+  let startX = fixedSize === undefined ? bounds.x1 : x;
   const centerY = fixedSize === undefined ? (bounds.y1 + bounds.y2) / 2 : y + fixedSize / 2;
-  const width = fixedSize ?? bounds.width();
+  let width = fixedSize ?? bounds.width();
+  // A transparent, untransformed wrapper can reserve space around its single content graphic.
+  // Use the painted child's bounds rather than adding the overhang twice (e.g. status dots).
+  if (fixedSize === undefined && graphic.type === 'group') {
+    const wrapper = graphic as IGroup;
+    const { fill, stroke, clip, angle, scaleX = 1, scaleY = 1, dx, dy } = wrapper.attribute;
+    const children = wrapper.getChildren();
+    if (!fill && !stroke && !clip && !angle && !dx && !dy && scaleX === 1 && scaleY === 1 && children.length === 1) {
+      const childBounds = (children[0] as IGraphic).AABBBounds;
+      const left = Math.max(bounds.x1, x + childBounds.x1);
+      const right = Math.min(bounds.x2, x + childBounds.x2);
+      if (right > left) {
+        startX = left;
+        width = right - left;
+      }
+    }
+  }
   const line = group.getChildByName('strikethrough');
   if (!(width > 0) || !Number.isFinite(width) || !Number.isFinite(startX) || !Number.isFinite(centerY)) {
     line?.setAttribute('visible', false);
     return;
   }
 
+  // Extend both ends in cell coordinates, clamping to the cell's visible horizontal bounds.
+  const left = Math.max(0, startX - DECORATION_OVERHANG);
+  const right = Math.min(Number.isFinite(availableWidth) ? Math.max(0, availableWidth) : Infinity,
+    startX + width + DECORATION_OVERHANG);
+  if (right <= left) {
+    line?.setAttribute('visible', false);
+    return;
+  }
   const attributes = {
-    x: startX,
+    x: left,
     y: centerY,
     points: [
       { x: 0, y: 0 },
-      { x: width, y: 0 }
+      { x: right - left, y: 0 }
     ],
     stroke: color,
     lineWidth: 1,

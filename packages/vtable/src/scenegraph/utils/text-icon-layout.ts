@@ -559,7 +559,7 @@ export function createCellContent(
   if (latestInfo && (latestInfo.isDeletion || latestInfo.lineCount === 2)) {
     const struckText = cellGroup.getChildByName(latestInfo.isDeletion ? 'text' : 'text-old');
     if (struckText instanceof Text) {
-      updateEditStyleStrikethrough(cellGroup, struckText, latestInfo.decorationColor);
+      updateEditStyleStrikethrough(cellGroup, struckText, latestInfo.decorationColor, undefined, width + padding[1] + padding[3]);
     }
   }
 
@@ -923,7 +923,7 @@ export function updateCellContentWidth(
   const oldText = cellGroup.getChildByName('text-old');
   const struckText = oldText ?? textMark;
   if (struckText instanceof Text && cellGroup.getChildByName('strikethrough')) {
-    updateEditStyleStrikethrough(cellGroup, struckText, scene.table.options.editStyle?.decorationColor);
+    updateEditStyleStrikethrough(cellGroup, struckText, scene.table.options.editStyle?.decorationColor, undefined, distWidth);
   }
   if (scene.table.hasListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_CELL_CONTENT_WIDTH)) {
     scene.table.fireListeners(TABLE_EVENT_TYPE.AFTER_UPDATE_CELL_CONTENT_WIDTH, {
@@ -975,7 +975,7 @@ export function updateCellContentHeight(
     const groupHeight = cellGroup.attribute.height ?? distHeight;
     layoutEditStyleGraphics(groupHeight, textNew, textOld);
     if (cellGroup.getChildByName('strikethrough')) {
-      updateEditStyleStrikethrough(cellGroup, textOld, table.options.editStyle?.decorationColor);
+      updateEditStyleStrikethrough(cellGroup, textOld, table.options.editStyle?.decorationColor, undefined, cellGroup.contentWidth ?? cellGroup.attribute.width);
     }
   }
 
@@ -1001,7 +1001,7 @@ export function updateCellContentHeight(
   if (!(textNew instanceof Text && textOld instanceof Text)) {
     const wrapText = cellGroup.getChildByName('text') as Text | undefined;
     if (wrapText && cellGroup.getChildByName('strikethrough')) {
-      updateEditStyleStrikethrough(cellGroup, wrapText, table.options.editStyle?.decorationColor);
+      updateEditStyleStrikethrough(cellGroup, wrapText, table.options.editStyle?.decorationColor, undefined, cellGroup.contentWidth ?? cellGroup.attribute.width);
     }
   }
 }
