@@ -1,4 +1,5 @@
 import { isArray, isNumber } from '@visactor/vutils';
+import { isRowSelectionField } from '../../../core/row-selection';
 import type { BaseTableAPI } from '../../../ts-types/base-table';
 import { setCellCheckboxStateByAttribute } from '../../../state/checkbox/checkbox';
 import type { ListTableAPI } from '../../../ts-types';
@@ -8,6 +9,10 @@ import type { CachedDataSource } from '../../../data';
 export function bindGroupTitleCheckboxChange(table: BaseTableAPI) {
   table.on('checkbox_state_change', args => {
     const { col, row, checked, field } = args;
+    // Business row-selection blocks are independent; native checkbox columns keep their cascade.
+    if (isRowSelectionField(table, field)) {
+      return;
+    }
 
     // Check the current state when the event occurs
     if (!table.internalProps.layoutMap.isSeriesNumber(col, row) || table.internalProps.enableCheckboxCascade !== true) {
@@ -71,6 +76,10 @@ export function bindGroupCheckboxTreeChange(table: ListTableAPI) {
       return;
     }
     const { col, row, checked, field } = args;
+    // Business row-selection blocks are independent; native checkbox columns keep their cascade.
+    if (isRowSelectionField(table, field)) {
+      return;
+    }
 
     const isCheckboxAndTree = table.internalProps.columns.some(column => column.tree);
     table.internalProps.enableCheckboxCascade && field !== '_vtable_rowSeries_number';

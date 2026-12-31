@@ -909,7 +909,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
       : undefined;
     if (rowSelectionStates) {
       for (let row = this.columnHeaderLevelCount; row < this.rowCount; row++) {
-        const record = this.getCellRawRecord(0, row);
+        const record = this.getCellOriginRecord(0, row);
         if (record && typeof record === 'object') {
           const checked = this.getCellCheckboxState(0, row);
           if (checked !== undefined) {
@@ -924,7 +924,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
     const rowSelectionStates = isRowSelectionField(this, ROW_SELECTION_FIELD) ? this.rowSelectionViewState : undefined;
     if (rowSelectionStates) {
       for (let row = this.columnHeaderLevelCount; row < this.rowCount; row++) {
-        const record = this.getCellRawRecord(0, row);
+        const record = this.getCellOriginRecord(0, row);
         const checked = record && typeof record === 'object' ? rowSelectionStates.get(record) : undefined;
         if (checked !== undefined) {
           this.stateManager.setCheckedState(0, row, ROW_SELECTION_FIELD, checked);
@@ -1354,6 +1354,7 @@ export class ListTable extends BaseTable implements ListTableAPI {
 
   /** 刷新当前节点收起展开状态，如手动更改过 */
   _refreshHierarchyState(col: number, row: number, recalculateColWidths: boolean = true) {
+    this.captureRowSelection();
     let notFillWidth = false;
     let notFillHeight = false;
     const checkHasChart = this.internalProps.layoutMap.checkHasChart();
@@ -1378,6 +1379,10 @@ export class ListTable extends BaseTable implements ListTableAPI {
     const diffPositions = this.internalProps.layoutMap.toggleHierarchyState(diffDataIndices);
     //影响行数
     this.refreshRowColCount();
+    this.restoreRowSelection();
+    if (isRowSelectionField(this, ROW_SELECTION_FIELD) && this.columnHeaderLevelCount > 0 && this.getCellType(0, 0) === 'checkbox') {
+      this.scenegraph.updateHeaderCheckboxCellState(0, 0, this.stateManager.headerCheckedState[ROW_SELECTION_FIELD]);
+    }
 
     // for bottom frozen row height map
     for (let row = this.rowCount - this.bottomFrozenRowCount; row < this.rowCount; row++) {
@@ -1811,8 +1816,18 @@ export class ListTable extends BaseTable implements ListTableAPI {
    */
   setRecordChildren(records: any[], col: number, row: number, recalculateColWidths: boolean = true) {
     const record = this.getCellOriginRecord(col, row);
-    record.children = records;
     const index = this.getRecordShowIndexByCell(col, row);
+    if (isRowSelectionField(this, ROW_SELECTION_FIELD) && Array.isArray(record.children)) {
+      // 子树替换后相同路径可能对应不同记录，仅保留原记录身份的选择状态。
+      this.captureRowSelection();
+      const prefix = this.dataSource.getIndexKey(index).toString() + ',';
+      this.stateManager.checkedState.forEach((state, key) => {
+        if (key.toString().startsWith(prefix)) {
+          delete state[ROW_SELECTION_FIELD];
+        }
+      });
+    }
+    record.children = records;
     this.dataSource.setRecord(record, index);
     this._refreshHierarchyState(col, row, recalculateColWidths);
   }

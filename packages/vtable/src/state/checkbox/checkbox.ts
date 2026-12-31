@@ -18,6 +18,10 @@ export function setCheckedState(
   state: StateManager
 ) {
   const table = state.table;
+  if (isRowSelectionField(table, field)) {
+    setSingleCheckedState(col, row, field, checked, state);
+    return;
+  }
   const cellRange = table.getCellRange(col, row);
   if (cellRange.start.col !== cellRange.end.col || cellRange.start.row !== cellRange.end.row) {
     for (let i = cellRange.start.col; i <= cellRange.end.col; i++) {
@@ -126,7 +130,7 @@ export function syncCheckedState(
     }
     if (state.checkedState.get(dataIndex)) {
       state.checkedState.get(dataIndex)[field] = checked;
-    } else if (state.table.internalProps.enableCheckboxCascade && dataIndex.includes(',')) {
+    } else if (!isRowSelectionField(state.table, field) && state.table.internalProps.enableCheckboxCascade && dataIndex.includes(',')) {
       // child record, sync parent record state
       const parentDataIndex = dataIndex.split(',').slice(0, -1).join(','); // get latest parent data index
       if (state.checkedState.has(parentDataIndex) && state.checkedState.get(parentDataIndex)[field] === true) {
@@ -214,7 +218,7 @@ export function updateHeaderCheckedState(
 ): boolean | 'indeterminate' {
   if (isRowSelectionField(state.table, field)) {
     const entries = getRowSelectionEntries(state);
-    const count = entries.filter(({ key }) => state.checkedState.get(key)?.[field] === true).length;
+    const count = entries.filter(({ key, record }) => (state.checkedState.get(key)?.[field] ?? getRowSelectionProps(state.table, record).checked) === true).length;
     const checked = count === 0 ? false : count === entries.length ? true : 'indeterminate';
     state.headerCheckedState[field] = checked;
     return checked;
